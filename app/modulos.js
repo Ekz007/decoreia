@@ -205,5 +205,5 @@ window.FIAMod = function (X) {
   };
 
   /* menu */
-  X.extraMenu = function (item) { return item("📌", "Pendências", "O que precisa de atenção", "#/pendencias") + item("🎯", "Missão do mês", "Feche o mês em 10 minutos", "#/missao") + item("🔎", "Varredura da empresa", "Confere a Receita e o seu regime", "#/varredura") + item("🧑‍💼", "Folha de pagamento", "Holerite, FGTS e pró-labore", "#/folha") + item("📚", "Contabilidade", "Livro-caixa, resultado e conciliação", "#/contabil") + item("🔮", "Reforma de 2027", "Vale o Simples híbrido?", "#/reforma") + item("🔐", "Certificado digital", "Guardado com segurança", "#/certificado"); };
+  X.extraMenu = function (item) { return item("📌", "Pendências", "O que precisa de atenção", "#/pendencias") + item("🎯", "Missão do mês", "Feche o mês em 10 minutos", "#/missao") + item("🔎", "Varredura da empresa", "Confere a Receita e o seu regime", "#/varredura") + item("🧑‍💼", "Folha de pagamento", "Holerite, FGTS e pró-labore", "#/folha") + item("📚", "Contabilidade", "Livro-caixa, resultado e conciliação", "#/contabil") + item("🔮", "Reforma de 2027", "Vale o Simples híbrido?", "#/reforma") + item("🏛️", "Receita Federal", "Guia, declaração, caixa postal e situação", "#/receita") + item("🔐", "Certificado digital", "Guardado com segurança", "#/certificado"); };
 };

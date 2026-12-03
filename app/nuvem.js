@@ -2,6 +2,7 @@
 var Nuvem = (function () {
   "use strict";
   var URL = "https://xtceyjzvwvutdfiwqcsr.supabase.co";
+  var GATEWAY = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem("fia.gateway")) || "__GATEWAY__"; // endereço do servidor da Receita (vazio enquanto não está ativo)
   var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh0Y2V5anp2d3Z1dGRmaXdxY3NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE5NzM2MzMsImV4cCI6MjA5NzU0OTYzM30.Ppb77uBuMCkEAchOMp5Yx1tkddXKqSCTmD23MauJvk8"; // chave pública (anon): segura no navegador, o acesso é limitado por RLS
   var SK = "fia.sess", VK = "fia.versao";
   var sess = null, timer = null, enviando = false, pendente = false, status = "local", ultimo = 0, ouvintes = [];
@@ -110,7 +111,14 @@ var Nuvem = (function () {
   function certificado() { return funcCert({ acao: "status" }).then(function (j) { return j.certificado; }); }
   function enviarCertificado(b64, senha, cnpj) { return funcCert({ acao: "enviar", pfx_b64: b64, senha: senha, cnpj: cnpj }); }
   function revogarCertificado() { return funcCert({ acao: "revogar" }); }
+  /* ---- servidor da Receita (Integra Contador) ---- */
+  function receita(caminho, corpo, metodo) {
+    if (!GATEWAY || GATEWAY.indexOf("__") === 0) { var e0 = new Error("A integração com a Receita ainda está sendo ativada."); e0.inativo = true; return Promise.reject(e0); }
+    return garantir().then(function () { return fetch(GATEWAY + caminho, { method: metodo || (corpo ? "POST" : "GET"), headers: { Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json" }, body: corpo ? JSON.stringify(corpo) : undefined }); })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.erro || "Não consegui falar com a Receita agora. Tente de novo."); e.codigo = j.codigo; e.status = r.status; throw e; } return j; }); });
+  }
+  function receitaAtiva() { return !!GATEWAY && GATEWAY.indexOf("__") !== 0; }
   window.addEventListener("online", function () { if (sess && (status === "offline" || status === "erro")) enviar(); });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && sess && Date.now() - ultimo > 60000) baixar().then(function (r) { if (r && r.versao > versao() && !enviando) { FIA.definir(r.estado); setVersao(r.versao); ultimo = Date.now(); setStatus("salvo"); window.dispatchEvent(new Event("fia-sync")); } }).catch(function () {}); });
-  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, reenviar: reenviar, sessaoDoLink: sessaoDoLink, atualizarPerfil: atualizarPerfil, trocarSenha: trocarSenha, trocarEmail: trocarEmail, sairTodos: sairTodos, excluirConta: excluirConta, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
+  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, receita: receita, receitaAtiva: receitaAtiva, reenviar: reenviar, sessaoDoLink: sessaoDoLink, atualizarPerfil: atualizarPerfil, trocarSenha: trocarSenha, trocarEmail: trocarEmail, sairTodos: sairTodos, excluirConta: excluirConta, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
 })();

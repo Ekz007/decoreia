@@ -196,8 +196,9 @@
     lembretes(obrig);
   };
   function homeExtra() {
-    var p = F.listaPendencias(), alta = p.filter(function (x) { return x.g === "alta"; }).length, m = Calc.missao(S, new Date()), pct = Math.round(m.feitos / m.total * 100);
-    return '<a class="tarefa" href="#/pendencias"><span class="e">📌</span><span class="t"><b>' + (p.length ? p.length + " pendência(s)" : "Nenhuma pendência") + "</b><span>" + (alta ? alta + " urgente(s). Toque para resolver" : p.length ? "Toque para ver" : "Tudo em dia") + '</span></span>›</a><a class="tarefa" href="#/missao"><span class="e">🎯</span><span class="t"><b>Missão de ' + m.mes + ": " + m.feitos + " de " + m.total + '</b><div class="bar" style="margin:6px 0 0"><i style="width:' + pct + '%"></i></div></span>›</a>';
+    if (F.conferirCaixa) F.conferirCaixa();
+    var p = F.listaPendencias(), alta = p.filter(function (x) { return x.g === "alta"; }).length, m = Calc.missao(S, new Date()), pct = Math.round(m.feitos / m.total * 100), nr = F.novasDaReceita ? F.novasDaReceita() : 0;
+    return (nr ? '<a class="tarefa" href="#/receita-caixa"><span class="e">📨</span><span class="t"><b>Mensagem nova da Receita</b><span>Toque para ler</span></span>›</a>' : "") + '<a class="tarefa" href="#/pendencias"><span class="e">📌</span><span class="t"><b>' + (p.length ? p.length + " pendência(s)" : "Nenhuma pendência") + "</b><span>" + (alta ? alta + " urgente(s). Toque para resolver" : p.length ? "Toque para ver" : "Tudo em dia") + '</span></span>›</a><a class="tarefa" href="#/missao"><span class="e">🎯</span><span class="t"><b>Missão de ' + m.mes + ": " + m.feitos + " de " + m.total + '</b><div class="bar" style="margin:6px 0 0"><i style="width:' + pct + '%"></i></div></span>›</a>';
   }
   function lembretes(obrig) {
     if (!S.integ.lembretes || !("Notification" in window) || Notification.permission !== "granted") return;
@@ -607,6 +608,7 @@
   F.buscarFeriados(new Date().getFullYear()).then(function (f) { feriados = f; });
   CTX = { F: F, S: S, ROTAS: ROTAS, ACT: ACT, esc: esc, page: page, topo: topo, wiz: wiz, campo: campo, opts: opts, toast: toast, ir: ir, save: save, rota: rota, emp: emp, fmtISO: fmtISO, hojeISO: hojeISO, baixar: baixar, redraw: function () { drawW(); }, feriados: function () { return feriados; } };
   FIAMod(CTX);
+  FIAReceita(CTX);
   F.aoSalvar = Nuvem.agendar;
   (function boot() {
     var h = location.hash, hp = new URLSearchParams(h.replace(/^#\/?/, ""));
