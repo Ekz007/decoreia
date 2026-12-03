@@ -27,15 +27,30 @@ var Nuvem = (function () {
   function aceitar(j) { var s = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), user: { id: j.user.id, email: j.user.email, nome: (j.user.user_metadata || {}).nome || "" } }; guardar(s); return s; }
   function renovar() {
     if (!sess || !sess.refresh_token) return Promise.reject(new Error("sem sessão"));
-    return req("/auth/v1/token?grant_type=refresh_token", { method: "POST", token: false, body: { refresh_token: sess.refresh_token } }).then(aceitar).catch(function (e) { if (e.status === 400 || e.status === 401) { guardar(null); setStatus("local"); } throw e; });
+    return req("/auth/v1/token?grant_type=refresh_token", { method: "POST", token: false, body: { refresh_token: sess.refresh_token } }).then(aceitar).catch(function (e) { if (e.status === 400 || e.status === 401) { guardar(null); setStatus("local"); try { window.dispatchEvent(new Event("fia-sessao-expirou")); } catch (x) {} } throw e; });
   }
   function garantir() { if (!sess) return Promise.reject(new Error("sem sessão")); if (sess.expires_at - 60 > Date.now() / 1000) return Promise.resolve(sess); return renovar(); }
   function cadastrar(email, senha, nome) {
-    return req("/auth/v1/signup", { method: "POST", token: false, body: { email: email, password: senha, data: { app: "fiscalizaia", nome: nome || "" } } }).then(function (j) {
+    return req("/auth/v1/signup?redirect_to=" + encodeURIComponent(baseApp()), { method: "POST", token: false, body: { email: email, password: senha, data: { app: "fiscalizaia", nome: nome || "" } } }).then(function (j) {
       if (j.access_token) return aceitar(j);
-      return entrar(email, senha);
+      if (j.user && j.user.identities && j.user.identities.length === 0) { var er = new Error("Esse e-mail já tem conta. Toque em Entrar."); er.jaExiste = true; throw er; }
+      return { confirmar: true }; // precisa confirmar o e-mail antes de entrar
     });
   }
+  function baseApp() { return location.origin + location.pathname.replace(/[^/]*$/, ""); }
+  function reenviar(email) { return req("/auth/v1/resend?redirect_to=" + encodeURIComponent(baseApp()), { method: "POST", token: false, body: { type: "signup", email: email } }); }
+  /* o link do e-mail volta para o app com os tokens no endereço (#access_token=...) */
+  function sessaoDoLink(p) {
+    var s = { access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_at: Math.floor(Date.now() / 1000) + (Number(p.get("expires_in")) || 3600), user: { id: "", email: "", nome: "" } };
+    guardar(s);
+    return req("/auth/v1/user").then(function (u) { s.user = { id: u.id, email: u.email, nome: (u.user_metadata || {}).nome || "" }; guardar(s); return s; });
+  }
+  function atualizarPerfil(nome) { return garantir().then(function () { return req("/auth/v1/user", { method: "PUT", body: { data: { nome: nome } } }); }).then(function () { sess.user.nome = nome; guardar(sess); }); }
+  function trocarSenha(atual, nova) { return entrar(sess.user.email, atual).then(function () { return req("/auth/v1/user", { method: "PUT", body: { password: nova } }); }); }
+  function trocarEmail(novo) { return garantir().then(function () { return req("/auth/v1/user?redirect_to=" + encodeURIComponent(baseApp()), { method: "PUT", body: { email: novo } }); }); }
+  function sairTodos() { var t = sess && sess.access_token; guardar(null); try { localStorage.removeItem(VK); } catch (e) {} setStatus("local"); return t ? req("/auth/v1/logout?scope=global", { method: "POST", token: t }).catch(function () {}) : Promise.resolve(); }
+  function excluirConta(senha) { return funcConta({ acao: "excluir", senha: senha }).then(function () { guardar(null); try { localStorage.removeItem(VK); } catch (e) {} setStatus("local"); }); }
+  function funcConta(b) { return garantir().then(function () { return fetch(URL + "/functions/v1/fia-conta", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json" }, body: JSON.stringify(b) }); }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || "Não consegui concluir. Tente de novo."); return j; }); }); }
   function entrar(email, senha) { return req("/auth/v1/token?grant_type=password", { method: "POST", token: false, body: { email: email, password: senha } }).then(aceitar); }
   function recuperar(email) { return req("/auth/v1/recover?redirect_to=" + encodeURIComponent(location.origin + location.pathname.replace(/[^/]*$/, "")), { method: "POST", token: false, body: { email: email } }); }
   function novaSenha(token, senha) { return req("/auth/v1/user", { method: "PUT", token: token, body: { password: senha } }); }
@@ -97,5 +112,5 @@ var Nuvem = (function () {
   function revogarCertificado() { return funcCert({ acao: "revogar" }); }
   window.addEventListener("online", function () { if (sess && (status === "offline" || status === "erro")) enviar(); });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && sess && Date.now() - ultimo > 60000) baixar().then(function (r) { if (r && r.versao > versao() && !enviando) { FIA.definir(r.estado); setVersao(r.versao); ultimo = Date.now(); setStatus("salvo"); window.dispatchEvent(new Event("fia-sync")); } }).catch(function () {}); });
-  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
+  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, reenviar: reenviar, sessaoDoLink: sessaoDoLink, atualizarPerfil: atualizarPerfil, trocarSenha: trocarSenha, trocarEmail: trocarEmail, sairTodos: sairTodos, excluirConta: excluirConta, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
 })();

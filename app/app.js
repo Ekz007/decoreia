@@ -89,11 +89,12 @@
   function rota() {
     var h = location.hash.replace(/^#\/?/, ""), p = h.split("?")[0].split("/"), nome = p[0] || "inicio";
     W = nome === "comecar" || nome === "imposto" || nome === "nota" || nome === "pix" ? W : null;
-    var livres = ["comecar", "bemvindo", "entrar", "nova-senha", "mais", "integracoes", "termos", "privacidade", "conta", "cobranca"];
+    var livres = ["comecar", "bemvindo", "entrar", "nova-senha", "mais", "integracoes", "termos", "privacidade", "conta", "cobranca", "confirmar", "pago"];
     if (!emp() && livres.indexOf(nome) < 0) { ir(Nuvem.logado() || localStorage.getItem("fia.semconta") ? "#/comecar" : "#/bemvindo"); return; }
     (ROTAS[nome] || ROTAS.inicio)(p.slice(1), new URLSearchParams(h.split("?")[1] || ""));
   }
   window.addEventListener("hashchange", rota);
+  window.addEventListener("fia-sessao-expirou", function () { toast("Sua sessão acabou. Entre de novo."); ir("#/entrar"); });
 
   /* ============ COMEÇAR (onboarding) ============ */
   ROTAS.comecar = function () {
@@ -539,21 +540,33 @@
       '<div class="tabs"><button class="' + (novo ? "on" : "") + '" data-act="ir" data-arg="#/entrar?m=novo">Criar conta</button><button class="' + (novo ? "" : "on") + '" data-act="ir" data-arg="#/entrar">Entrar</button></div>' +
       '<form id="fa" novalidate>' + (novo ? '<label class="l" for="a_nome">Seu nome</label><input id="a_nome" autocomplete="given-name" placeholder="Como posso te chamar?">' : "") +
       '<label class="l" for="a_email">E-mail</label><input id="a_email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="voce@email.com">' +
-      '<label class="l" for="a_senha">Senha</label><input id="a_senha" type="password" autocomplete="' + (novo ? "new-password" : "current-password") + '" placeholder="' + (novo ? "Pelo menos 8 caracteres" : "Sua senha") + '"><div class="err" id="aerr"></div>' +
+      '<label class="l" for="a_senha">Senha</label><div style="position:relative"><input id="a_senha" type="password" autocomplete="' + (novo ? "new-password" : "current-password") + '" placeholder="' + (novo ? "Pelo menos 8 caracteres" : "Sua senha") + '" style="padding-right:96px"><button type="button" data-act="verSenha" class="btn sm out" style="position:absolute;right:6px;top:6px;min-height:44px;padding:0 12px">Mostrar</button></div>' + (novo ? '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:.9rem"><input id="a_aceite" type="checkbox" style="width:24px;height:24px;min-height:0;flex:none;margin-top:2px"><span>Li e aceito os <a href="#/termos">Termos de uso</a> e a <a href="#/privacidade">Política de privacidade</a>.</span></label>' : "") + '<div class="err" id="aerr"></div>' +
       '<button class="btn" id="abtn" type="submit" style="margin-top:14px">' + (novo ? "Criar conta e começar" : "Entrar") + "</button></form>" +
-      (novo ? '<p class="sm mut c" style="margin-top:14px">Ao criar a conta você aceita os <a href="#/termos">Termos</a> e a <a href="#/privacidade">Política de privacidade</a>.</p>' : '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="esqueci">Esqueci minha senha</button></div>'), "#/", false);
+      (novo ? '' : '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="esqueci">Esqueci minha senha</button></div>'), "#/", false);
+    var lem = localStorage.getItem("fia.email"); if (lem && !novo) document.getElementById("a_email").value = lem;
     document.getElementById("fa").addEventListener("submit", function (e) {
       e.preventDefault(); var em = document.getElementById("a_email").value.trim().toLowerCase(), se = document.getElementById("a_senha").value, nm = novo ? document.getElementById("a_nome").value.trim() : "", er = document.getElementById("aerr"), bt = document.getElementById("abtn");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
       if (se.length < 8) { er.textContent = "A senha precisa ter pelo menos 8 caracteres."; return; }
       if (novo && nm.length < 2) { er.textContent = "Escreva seu nome."; return; }
+      if (novo && !document.getElementById("a_aceite").checked) { er.textContent = "Marque que você aceita os Termos e a Política de privacidade."; return; }
+      try { localStorage.setItem("fia.email", em); } catch (x) {}
       er.textContent = ""; bt.disabled = true; bt.textContent = "Um instante...";
-      (novo ? Nuvem.cadastrar(em, se, nm) : Nuvem.entrar(em, se)).then(function () { return Nuvem.sincronizarInicio(); }).then(function () {
+      (novo ? Nuvem.cadastrar(em, se, nm) : Nuvem.entrar(em, se)).then(function (r) { if (r && r.confirmar) { S.__nome = nm; ir("#/confirmar?e=" + encodeURIComponent(em)); return "parar"; } return Nuvem.sincronizarInicio(); }).then(function (p) { if (p === "parar") return;
         S = F.estado; if (novo && S.empresa && !S.empresa.nome) { S.empresa.nome = nm; save(); }
         if (!emp() && nm) { S.__nome = nm; }
         toast(novo ? "Conta criada!" : "Bem-vindo de volta!"); ir(emp() ? "#/" : "#/comecar");
       }).catch(function (x) { bt.disabled = false; bt.textContent = novo ? "Criar conta e começar" : "Entrar"; er.textContent = x.message || "Não consegui entrar. Tente de novo."; });
     });
+  };
+  ACT.verSenha = function (a, el) { var i = document.getElementById("a_senha"); i.type = i.type === "password" ? "text" : "password"; el.textContent = i.type === "password" ? "Mostrar" : "Esconder"; };
+  ROTAS.confirmar = function (p, q) {
+    var em = q.get("e") || "";
+    page(topo("", true) + '<div class="parabens"><div class="e">✉️</div><h1>Confira o seu e-mail</h1><p class="mut">Enviamos um link para <b>' + esc(em) + '</b>. Toque nele para ativar a conta. Pode demorar um minuto. Veja também a caixa de spam.</p></div><div class="gap"><button class="btn out" data-act="reenviarConf" data-arg="' + esc(em) + '" id="rbtn">Enviar de novo</button><a class="btn out" href="#/entrar">Já confirmei, quero entrar</a></div><div class="err" id="rerr" style="text-align:center"></div>', "#/", false);
+  };
+  ACT.reenviarConf = function (em, el) {
+    if (ACT._cd && Date.now() < ACT._cd) { toast("Espere um pouco para pedir de novo"); return; }
+    el.disabled = true; Nuvem.reenviar(em).then(function () { ACT._cd = Date.now() + 30000; el.disabled = false; toast("Enviamos de novo"); }).catch(function (x) { el.disabled = false; document.getElementById("rerr").textContent = x.message; });
   };
   ACT.esqueci = function () {
     var em = (document.getElementById("a_email").value || "").trim().toLowerCase(), er = document.getElementById("aerr");
@@ -568,8 +581,20 @@
   ROTAS.conta = function () {
     var u = Nuvem.usuario();
     if (!u) { ir("#/entrar"); return; }
-    page(topo("Conta", true) + "<h1>Minha conta</h1>" + '<div class="card"><div class="kv"><span>E-mail</span><b>' + esc(u.email) + '</b></div><div class="kv"><span>Seus dados</span><b>' + rotuloNuvem(Nuvem.status) + '</b></div></div><p class="sm mut">Seus dados ficam guardados na sua conta e aparecem em qualquer aparelho em que você entrar.</p><div class="gap"><button class="btn out" data-act="sincronizarJa">Salvar agora</button><button class="btn out" data-act="sairConta">Sair da conta</button><a class="btn out" href="#/privacidade">Privacidade e dados</a></div>', "#/mais", true);
+    var sec = function (id, titulo, corpo) { return '<details class="card" id="' + id + '"><summary style="font-weight:700;cursor:pointer;list-style:none">' + titulo + '</summary><div style="margin-top:12px">' + corpo + "</div></details>"; };
+    page(topo("Conta", true) + "<h1>Minha conta</h1>" + '<div class="card"><div class="kv"><span>Nome</span><b>' + esc(u.nome || "-") + '</b></div><div class="kv"><span>E-mail</span><b>' + esc(u.email) + '</b></div><div class="kv"><span>Seus dados</span><b>' + rotuloNuvem(Nuvem.status) + "</b></div></div>" +
+      sec("c_nome", "Mudar meu nome", '<input id="n_nome" value="' + esc(u.nome || "") + '" placeholder="Seu nome"><div class="err" id="e_nome"></div><button class="btn" style="margin-top:10px" data-act="salvarNome">Salvar</button>') +
+      sec("c_senha", "Trocar a senha", '<input id="s_atual" type="password" autocomplete="current-password" placeholder="Senha de hoje"><input id="s_nova" type="password" autocomplete="new-password" placeholder="Senha nova (8 ou mais caracteres)" style="margin-top:10px"><div class="err" id="e_senha"></div><button class="btn" style="margin-top:10px" data-act="salvarSenha">Trocar a senha</button>') +
+      sec("c_email", "Trocar o e-mail", '<input id="m_novo" type="email" autocomplete="email" placeholder="Novo e-mail"><div class="err" id="e_email"></div><button class="btn" style="margin-top:10px" data-act="salvarEmail">Enviar confirmação</button><p class="sm mut">Vamos mandar um link para o e-mail novo. A troca só vale depois de confirmar.</p>') +
+      '<div class="gap" style="margin-top:12px"><button class="btn out" data-act="sincronizarJa">Salvar agora na nuvem</button><button class="btn out" data-act="exportar">Baixar uma cópia dos meus dados</button><button class="btn out" data-act="sairConta">Sair deste aparelho</button><button class="btn out" data-act="sairTodos">Sair de todos os aparelhos</button><a class="btn out" href="#/privacidade">Privacidade e dados</a></div>' +
+      sec("c_apagar", '<span style="color:var(--bad)">Apagar minha conta</span>', '<p class="sm">Isso apaga a conta, as notas, os lançamentos, os anexos e o certificado digital guardado. <b>Não dá para desfazer.</b></p><input id="x_senha" type="password" autocomplete="current-password" placeholder="Digite sua senha para confirmar"><div class="err" id="e_apagar"></div><button class="btn" style="margin-top:10px;background:var(--bad);color:#fff" data-act="apagarConta">Apagar tudo para sempre</button>'), "#/mais", true);
   };
+  var vi = function (id) { return (document.getElementById(id) || {}).value || ""; }, msgE = function (id, t, ok) { var e = document.getElementById(id); e.style.color = ok ? "var(--ok)" : ""; e.textContent = t; };
+  ACT.salvarNome = function () { var n = vi("n_nome").trim(); if (n.length < 2) { msgE("e_nome", "Escreva o seu nome."); return; } Nuvem.atualizarPerfil(n).then(function () { toast("Nome atualizado"); rota(); }).catch(function (x) { msgE("e_nome", x.message); }); };
+  ACT.salvarSenha = function () { var a = vi("s_atual"), n = vi("s_nova"); if (!a) { msgE("e_senha", "Digite a senha de hoje."); return; } if (n.length < 8) { msgE("e_senha", "A senha nova precisa ter pelo menos 8 caracteres."); return; } if (a === n) { msgE("e_senha", "A senha nova precisa ser diferente."); return; } Nuvem.trocarSenha(a, n).then(function () { toast("Senha trocada"); rota(); }).catch(function (x) { msgE("e_senha", x.message); }); };
+  ACT.salvarEmail = function () { var m = vi("m_novo").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { msgE("e_email", "Digite um e-mail válido."); return; } Nuvem.trocarEmail(m).then(function () { msgE("e_email", "Enviamos um link para " + m + ". Confirme por lá.", true); }).catch(function (x) { msgE("e_email", x.message); }); };
+  ACT.sairTodos = function () { if (!confirm("Sair de todos os aparelhos? Você vai precisar entrar de novo em cada um.")) return; Nuvem.sairTodos().then(function () { F.zerar(); localStorage.removeItem("fia.semconta"); toast("Você saiu de todos os aparelhos"); ir("#/bemvindo"); }); };
+  ACT.apagarConta = function () { var se = vi("x_senha"); if (!se) { msgE("e_apagar", "Digite sua senha para confirmar."); return; } if (!confirm("Apagar a conta e TODOS os dados para sempre?")) return; Nuvem.excluirConta(se).then(function () { F.zerar(); localStorage.removeItem("fia.semconta"); localStorage.removeItem("fia.email"); toast("Conta apagada"); ir("#/bemvindo"); }).catch(function (x) { msgE("e_apagar", x.message); }); };
   ACT.sincronizarJa = function () { Nuvem.enviar().then(function () { toast(Nuvem.status === "salvo" ? "Tudo salvo" : "Vou tentar de novo em instantes"); rota(); }); };
   ACT.sairConta = function () { if (!confirm("Sair da conta? Os dados continuam salvos na nuvem, mas este aparelho será limpo.")) return; Nuvem.sair(); F.zerar(); S = F.estado; localStorage.removeItem("fia.semconta"); ir("#/bemvindo"); };
   /* ---- páginas legais ---- */
@@ -584,8 +609,14 @@
   FIAMod(CTX);
   F.aoSalvar = Nuvem.agendar;
   (function boot() {
-    var h = location.hash, m = h.match(/access_token=([^&]+).*type=recovery/);
-    if (m) { RECUP = decodeURIComponent(m[1]); history.replaceState(null, "", location.pathname + "#/nova-senha"); }
+    var h = location.hash, hp = new URLSearchParams(h.replace(/^#\/?/, ""));
+    if (hp.get("error_code") || hp.get("error")) { history.replaceState(null, "", location.pathname + "#/entrar"); setTimeout(function () { toast(hp.get("error_code") === "otp_expired" ? "O link venceu. Peça um novo." : "Não deu certo. Tente de novo."); }, 300); }
+    else if (hp.get("access_token") && hp.get("type") === "recovery") { RECUP = hp.get("access_token"); history.replaceState(null, "", location.pathname + "#/nova-senha"); }
+    else if (hp.get("access_token")) { // confirmação de e-mail, troca de e-mail ou link de acesso
+      history.replaceState(null, "", location.pathname + "#/");
+      Nuvem.sessaoDoLink(hp).then(function () { return Nuvem.sincronizarInicio(); }).then(function () { S = F.estado; toast(hp.get("type") === "email_change" ? "E-mail trocado" : "E-mail confirmado. Bem-vindo!"); ir(emp() ? "#/" : "#/comecar"); rota(); }).catch(function () { toast("Não consegui entrar com esse link. Entre com a sua senha."); ir("#/entrar"); });
+      return;
+    }
     if (Nuvem.logado()) { Nuvem.sincronizarInicio().then(function () { S = F.estado; rota(); }).catch(function () { }); }
     rota();
   })();

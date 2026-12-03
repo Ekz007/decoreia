@@ -1,6 +1,6 @@
 /* Service worker: o app abre sem internet. APIs externas passam direto. */
-var V = "fia-v4";
-var ARQ = ["./", "index.html", "style.css?v=4", "core.js?v=4", "nuvem.js?v=4", "calc2.js?v=4", "modulos.js?v=4", "app.js?v=4", "qr.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg", "icons/logo.svg"];
+var V = "fia-v5";
+var ARQ = ["./", "index.html", "style.css?v=5", "core.js?v=5", "nuvem.js?v=5", "calc2.js?v=5", "modulos.js?v=5", "app.js?v=5", "qr.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg", "icons/logo.svg"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(ARQ); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener("fetch", function (e) {
