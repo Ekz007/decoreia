@@ -1,0 +1,89 @@
+/* FiscalizaIA: conta e sincronização (Supabase Auth + tabela fia_estado). Sem bibliotecas. */
+var Nuvem = (function () {
+  "use strict";
+  var URL = "https://xtceyjzvwvutdfiwqcsr.supabase.co";
+  var KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh0Y2V5anp2d3Z1dGRmaXdxY3NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE5NzM2MzMsImV4cCI6MjA5NzU0OTYzM30.Ppb77uBuMCkEAchOMp5Yx1tkddXKqSCTmD23MauJvk8"; // chave pública (anon): segura no navegador, o acesso é limitado por RLS
+  var SK = "fia.sess", VK = "fia.versao";
+  var sess = null, timer = null, enviando = false, pendente = false, status = "local", ultimo = 0, ouvintes = [];
+  try { sess = JSON.parse(localStorage.getItem(SK)); } catch (e) {}
+  function setStatus(s) { status = s; ouvintes.forEach(function (f) { try { f(s); } catch (e) {} }); }
+  function onStatus(f) { ouvintes.push(f); }
+  function guardar(s) { sess = s; try { if (s) localStorage.setItem(SK, JSON.stringify(s)); else localStorage.removeItem(SK); } catch (e) {} }
+  function msg(j, padrao) {
+    var m = (j && (j.msg || j.error_description || j.message || j.error)) || "";
+    var mapa = { "Invalid login credentials": "E-mail ou senha incorretos.", "User already registered": "Esse e-mail já tem conta. Toque em Entrar.", "Email not confirmed": "Confirme seu e-mail para entrar.", "Password should be at least 6 characters": "A senha precisa ter pelo menos 8 caracteres.", "Unable to validate email address: invalid format": "Esse e-mail parece incorreto.", "Signup requires a valid password": "Digite uma senha.", "New password should be different from the old password.": "Use uma senha diferente da anterior.", "Auth session missing!": "O link venceu. Peça um novo." };
+    for (var k in mapa) if (String(m).indexOf(k) > -1) return mapa[k];
+    var mp = String(m).match(/Password should be at least (\d+)/); if (mp) return "A senha precisa ter pelo menos " + mp[1] + " caracteres.";
+    if (/rate limit|too many/i.test(m)) return "Muitas tentativas. Espere um minuto e tente de novo.";
+    return m || padrao || "Algo deu errado. Tente de novo.";
+  }
+  function req(path, opt) {
+    opt = opt || {}; var h = { apikey: KEY, "Content-Type": "application/json" };
+    if (opt.token !== false) h.Authorization = "Bearer " + ((opt.token) || (sess && sess.access_token) || KEY);
+    return fetch(URL + path, { method: opt.method || "GET", headers: Object.assign(h, opt.headers || {}), body: opt.body ? JSON.stringify(opt.body) : undefined }).then(function (r) {
+      return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} if (!r.ok) { var er = new Error(msg(j)); er.status = r.status; er.j = j; throw er; } return j; });
+    });
+  }
+  function aceitar(j) { var s = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), user: { id: j.user.id, email: j.user.email, nome: (j.user.user_metadata || {}).nome || "" } }; guardar(s); return s; }
+  function renovar() {
+    if (!sess || !sess.refresh_token) return Promise.reject(new Error("sem sessão"));
+    return req("/auth/v1/token?grant_type=refresh_token", { method: "POST", token: false, body: { refresh_token: sess.refresh_token } }).then(aceitar).catch(function (e) { if (e.status === 400 || e.status === 401) { guardar(null); setStatus("local"); } throw e; });
+  }
+  function garantir() { if (!sess) return Promise.reject(new Error("sem sessão")); if (sess.expires_at - 60 > Date.now() / 1000) return Promise.resolve(sess); return renovar(); }
+  function cadastrar(email, senha, nome) {
+    return req("/auth/v1/signup", { method: "POST", token: false, body: { email: email, password: senha, data: { app: "fiscalizaia", nome: nome || "" } } }).then(function (j) {
+      if (j.access_token) return aceitar(j);
+      return entrar(email, senha);
+    });
+  }
+  function entrar(email, senha) { return req("/auth/v1/token?grant_type=password", { method: "POST", token: false, body: { email: email, password: senha } }).then(aceitar); }
+  function recuperar(email) { return req("/auth/v1/recover?redirect_to=" + encodeURIComponent(location.origin + location.pathname.replace(/[^/]*$/, "")), { method: "POST", token: false, body: { email: email } }); }
+  function novaSenha(token, senha) { return req("/auth/v1/user", { method: "PUT", token: token, body: { password: senha } }); }
+  function sair() { var t = sess && sess.access_token; guardar(null); try { localStorage.removeItem(VK); } catch (e) {} setStatus("local"); if (t) req("/auth/v1/logout", { method: "POST", token: t }).catch(function () {}); }
+  function logado() { return !!sess; }
+  function usuario() { return sess && sess.user; }
+  function versao() { return parseInt(localStorage.getItem(VK) || "0", 10) || 0; }
+  function setVersao(v) { try { localStorage.setItem(VK, String(v)); } catch (e) {} }
+
+  /* ---- dados ---- */
+  function baixar() {
+    return garantir().then(function () { return req("/rest/v1/fia_estado?select=estado,versao,atualizado"); }).then(function (l) { return l && l[0] ? l[0] : null; });
+  }
+  var LISTAS = ["clientes", "fornecedores", "notas", "lancamentos", "funcionarios"];
+  function mesclar(srv, loc) { // une listas por id; o resto vem do servidor, com o local preenchendo o que falta
+    var r = Object.assign({}, loc, srv);
+    LISTAS.forEach(function (k) { var m = {}, o = []; (srv[k] || []).concat(loc[k] || []).forEach(function (x) { if (x && x.id && !m[x.id]) { m[x.id] = 1; o.push(x); } else if (x && !x.id) o.push(x); }); r[k] = o; });
+    r.guias = Object.assign({}, loc.guias || {}, srv.guias || {}); r.feitos = Object.assign({}, loc.feitos || {}, srv.feitos || {});
+    return r;
+  }
+  function enviar() {
+    if (!sess) return Promise.resolve();
+    if (enviando) { pendente = true; return Promise.resolve(); }
+    enviando = true; setStatus("salvando");
+    var corpo = JSON.parse(FIA.serializar());
+    return garantir().then(function () { return req("/rest/v1/rpc/fia_salvar", { method: "POST", body: { p_estado: corpo, p_base: versao() } }); }).then(function (l) {
+      var r = l && l[0] ? l[0] : l;
+      if (r.ok) { setVersao(r.versao); ultimo = Date.now(); setStatus("salvo"); return; }
+      // conflito: outro aparelho salvou antes. Junta tudo e tenta de novo.
+      FIA.definir(mesclar(r.estado || {}, corpo)); setVersao(r.versao); enviando = false; pendente = false; setStatus("salvando"); return enviar().then(function () { window.dispatchEvent(new Event("fia-sync")); });
+    }).catch(function (e) { setStatus(navigator.onLine === false ? "offline" : "erro"); pendente = true; }).then(function () { enviando = false; if (pendente && status !== "erro" && status !== "offline") { pendente = false; return enviar(); } });
+  }
+  function agendar() { if (!sess) return; setStatus("salvando"); clearTimeout(timer); timer = setTimeout(enviar, 1200); }
+  /* depois de entrar: decide quem manda (nuvem ou aparelho) */
+  function sincronizarInicio() {
+    return baixar().then(function (r) {
+      var loc = JSON.parse(FIA.serializar()), temLocal = !!loc.empresa;
+      if (r && r.estado && r.estado.empresa) { // nuvem tem dados
+        var est = temLocal && versao() === 0 ? mesclar(r.estado, loc) : r.estado;
+        FIA.definir(est); setVersao(r.versao); setStatus("salvo");
+        if (temLocal && versao() === r.versao && est !== r.estado) return enviar();
+        return;
+      }
+      if (temLocal) { setVersao(r ? r.versao : 0); return enviar(); } // primeira conta: sobe o que já existe no aparelho
+      setVersao(r ? r.versao : 0); setStatus("salvo");
+    });
+  }
+  window.addEventListener("online", function () { if (sess && (status === "offline" || status === "erro")) enviar(); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && sess && Date.now() - ultimo > 60000) baixar().then(function (r) { if (r && r.versao > versao() && !enviando) { FIA.definir(r.estado); setVersao(r.versao); ultimo = Date.now(); setStatus("salvo"); window.dispatchEvent(new Event("fia-sync")); } }).catch(function () {}); });
+  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, get status() { return status; }, renovar: renovar };
+})();

@@ -23,8 +23,11 @@
     $nav.innerHTML = NAV.map(function (n) { return '<a href="' + n[0] + '" class="' + (n[0] === on ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</a>"; }).join("");
   }
   function topo(titulo, voltar) {
-    return '<div class="top">' + (voltar ? '<button class="back" data-act="voltar" aria-label="Voltar">←</button>' : '<img class="logo" src="icons/logo.svg" alt="FiscalizaIA">') + '<div class="sp"></div>' + (titulo ? '<span class="chip">' + esc(titulo) + "</span>" : "") + "</div>";
+    return '<div class="top">' + (voltar ? '<button class="back" data-act="voltar" aria-label="Voltar">←</button>' : '<img class="logo" src="icons/logo.svg" alt="FiscalizaIA">') + '<div class="sp"></div>' + (Nuvem.logado() ? '<a href="#/conta" class="chip g nuvemchip" id="nuvemchip" style="margin-right:6px;text-decoration:none">' + rotuloNuvem(Nuvem.status) + "</a>" : "") + (titulo ? '<span class="chip">' + esc(titulo) + "</span>" : "") + "</div>";
   }
+  function rotuloNuvem(s) { return { salvando: "☁ salvando...", salvo: "☁ salvo", offline: "☁ sem internet", erro: "☁ erro, tentando", local: "☁" }[s] || "☁"; }
+  Nuvem.onStatus(function (s) { var c = document.getElementById("nuvemchip"); if (c) { c.textContent = rotuloNuvem(s); c.className = "chip nuvemchip " + (s === "salvo" ? "g" : s === "salvando" ? "" : "y"); } });
+  window.addEventListener("fia-sync", function () { S = F.estado; if (!document.getElementById("wb")) rota(); });
   function page(html, on, nav) { $app.innerHTML = html; drawNav(on, nav !== false); window.scrollTo(0, 0); }
 
   /* ---------- wizard genérico ---------- */
@@ -86,7 +89,8 @@
   function rota() {
     var h = location.hash.replace(/^#\/?/, ""), p = h.split("?")[0].split("/"), nome = p[0] || "inicio";
     W = nome === "comecar" || nome === "imposto" || nome === "nota" || nome === "pix" ? W : null;
-    if (!emp() && nome !== "comecar" && nome !== "mais" && nome !== "integracoes") { ir("#/comecar"); return; }
+    var livres = ["comecar", "bemvindo", "entrar", "nova-senha", "mais", "integracoes", "termos", "privacidade", "conta"];
+    if (!emp() && livres.indexOf(nome) < 0) { ir(Nuvem.logado() || localStorage.getItem("fia.semconta") ? "#/comecar" : "#/bemvindo"); return; }
     (ROTAS[nome] || ROTAS.inicio)(p.slice(1), new URLSearchParams(h.split("?")[1] || ""));
   }
   window.addEventListener("hashchange", rota);
@@ -432,7 +436,7 @@
   ROTAS.mais = function () {
     var e = emp();
     var item = function (ic, t, s, h) { return '<a class="tarefa" href="' + h + '"><span class="e">' + ic + '</span><span class="t"><b>' + t + "</b><span>" + s + "</span></span>›</a>"; };
-    page(topo("Mais") + "<h1>Mais coisas</h1>" + (e ? item("👥", "Clientes e fornecedores", S.clientes.length + " clientes, " + S.fornecedores.length + " fornecedores", "#/cadastros") + item("🧑‍💼", "Funcionários", S.funcionarios.length ? S.funcionarios.length + " cadastrados" : "Cadastre quem trabalha com você", "#/funcionarios") + item("🔌", "Integrações", "Receita, Pix, calendário, WhatsApp e mais", "#/integracoes") + item("💬", "Ajuda", "Pergunte em português normal", "#/ajuda") + item("🏢", "Minha empresa", esc(e.razao || "Ver dados"), "#/perfil") : item("🚀", "Começar", "Cadastre sua empresa", "#/comecar") + item("🔌", "Integrações", "Veja o que está ligado", "#/integracoes")) +
+    page(topo("Mais") + "<h1>Mais coisas</h1>" + (e ? item("👥", "Clientes e fornecedores", S.clientes.length + " clientes, " + S.fornecedores.length + " fornecedores", "#/cadastros") + item("🧑‍💼", "Funcionários", S.funcionarios.length ? S.funcionarios.length + " cadastrados" : "Cadastre quem trabalha com você", "#/funcionarios") + item("🔌", "Integrações", "Receita, Pix, calendário, WhatsApp e mais", "#/integracoes") + item("💬", "Ajuda", "Pergunte em português normal", "#/ajuda") + item("🏢", "Minha empresa", esc(e.razao || "Ver dados"), "#/perfil") : item("🚀", "Começar", "Cadastre sua empresa", "#/comecar") + item("🔌", "Integrações", "Veja o que está ligado", "#/integracoes")) + (Nuvem.logado() ? item("☁️", "Minha conta", esc(Nuvem.usuario().email), "#/conta") : item("☁️", "Criar conta grátis", "Guarde seus dados e use em qualquer aparelho", "#/entrar?m=novo")) + item("📄", "Termos e privacidade", "Como cuidamos dos seus dados", "#/privacidade") +
       '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="instalar">Instalar no celular</button></div><p class="sm mut c" style="margin-top:18px">FiscalizaIA · seus dados ficam só neste aparelho</p>', "#/mais");
   };
   ROTAS.perfil = function () {
@@ -515,8 +519,67 @@
     else fim(resp || "Ainda não sei responder isso. Tente com outras palavras, como imposto, nota, limite do MEI, Fator R, extrato ou Pix.");
   };
 
+
+  /* ============ CONTA (cadastro, entrada, recuperação) ============ */
+  var RECUP = null; // token do link de recuperação
+  ROTAS.bemvindo = function () {
+    page('<div style="text-align:center;padding-top:calc(30px + env(safe-area-inset-top))"><img src="icons/logo.svg" alt="FiscalizaIA" style="height:40px"></div><h1 style="text-align:center;margin-top:28px">Sua contabilidade do MEI ao Simples, sem complicação</h1><p class="mut c">Imposto, notas, Pix e prazos. Um passo de cada vez, em português normal.</p>' +
+      '<div class="card lav"><div class="kv"><span>✅</span><b style="text-align:left;flex:1;margin-left:10px">Calcula o seu imposto do mês</b></div><div class="kv"><span>✅</span><b style="text-align:left;flex:1;margin-left:10px">Avisa antes de vencer</b></div><div class="kv"><span>✅</span><b style="text-align:left;flex:1;margin-left:10px">Seus dados seguros na sua conta</b></div></div>' +
+      '<div class="gap" style="margin-top:18px"><a class="btn" href="#/entrar?m=novo">Criar minha conta grátis</a><a class="btn out" href="#/entrar">Já tenho conta</a><button class="btn sm out" style="width:100%;border:0;color:var(--mut)" data-act="semConta">Só quero testar, sem conta</button></div><p class="sm mut c" style="margin-top:18px">Ao criar a conta você aceita os <a href="#/termos">Termos</a> e a <a href="#/privacidade">Política de privacidade</a>.</p>', "#/", false);
+  };
+  ACT.semConta = function () { localStorage.setItem("fia.semconta", "1"); ir("#/comecar"); };
+  ROTAS.entrar = function (p, q) {
+    var novo = q.get("m") === "novo";
+    page(topo("", true) + "<h1>" + (novo ? "Criar minha conta" : "Entrar") + '</h1><p class="mut">' + (novo ? "Leva menos de um minuto." : "Use o e-mail e a senha que você criou.") + "</p>" +
+      '<div class="tabs"><button class="' + (novo ? "on" : "") + '" data-act="ir" data-arg="#/entrar?m=novo">Criar conta</button><button class="' + (novo ? "" : "on") + '" data-act="ir" data-arg="#/entrar">Entrar</button></div>' +
+      '<form id="fa" novalidate>' + (novo ? '<label class="l" for="a_nome">Seu nome</label><input id="a_nome" autocomplete="given-name" placeholder="Como posso te chamar?">' : "") +
+      '<label class="l" for="a_email">E-mail</label><input id="a_email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="voce@email.com">' +
+      '<label class="l" for="a_senha">Senha</label><input id="a_senha" type="password" autocomplete="' + (novo ? "new-password" : "current-password") + '" placeholder="' + (novo ? "Pelo menos 8 caracteres" : "Sua senha") + '"><div class="err" id="aerr"></div>' +
+      '<button class="btn" id="abtn" type="submit" style="margin-top:14px">' + (novo ? "Criar conta e começar" : "Entrar") + "</button></form>" +
+      (novo ? '<p class="sm mut c" style="margin-top:14px">Ao criar a conta você aceita os <a href="#/termos">Termos</a> e a <a href="#/privacidade">Política de privacidade</a>.</p>' : '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="esqueci">Esqueci minha senha</button></div>'), "#/", false);
+    document.getElementById("fa").addEventListener("submit", function (e) {
+      e.preventDefault(); var em = document.getElementById("a_email").value.trim().toLowerCase(), se = document.getElementById("a_senha").value, nm = novo ? document.getElementById("a_nome").value.trim() : "", er = document.getElementById("aerr"), bt = document.getElementById("abtn");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
+      if (se.length < 8) { er.textContent = "A senha precisa ter pelo menos 8 caracteres."; return; }
+      if (novo && nm.length < 2) { er.textContent = "Escreva seu nome."; return; }
+      er.textContent = ""; bt.disabled = true; bt.textContent = "Um instante...";
+      (novo ? Nuvem.cadastrar(em, se, nm) : Nuvem.entrar(em, se)).then(function () { return Nuvem.sincronizarInicio(); }).then(function () {
+        S = F.estado; if (novo && S.empresa && !S.empresa.nome) { S.empresa.nome = nm; save(); }
+        if (!emp() && nm) { S.__nome = nm; }
+        toast(novo ? "Conta criada!" : "Bem-vindo de volta!"); ir(emp() ? "#/" : "#/comecar");
+      }).catch(function (x) { bt.disabled = false; bt.textContent = novo ? "Criar conta e começar" : "Entrar"; er.textContent = x.message || "Não consegui entrar. Tente de novo."; });
+    });
+  };
+  ACT.esqueci = function () {
+    var em = (document.getElementById("a_email").value || "").trim().toLowerCase(), er = document.getElementById("aerr");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite seu e-mail acima e toque de novo."; return; }
+    Nuvem.recuperar(em).then(function () { er.style.color = "var(--ok)"; er.textContent = "Pronto. Se esse e-mail tem conta, enviamos um link para criar uma senha nova."; }).catch(function (x) { er.textContent = x.message; });
+  };
+  ROTAS["nova-senha"] = function () {
+    if (!RECUP) { ir("#/entrar"); return; }
+    page(topo("", false) + '<h1>Crie uma senha nova</h1><form id="fn" novalidate><label class="l" for="n_senha">Senha nova</label><input id="n_senha" type="password" autocomplete="new-password" placeholder="Pelo menos 8 caracteres"><div class="err" id="nerr"></div><button class="btn" type="submit" style="margin-top:14px">Salvar a senha</button></form>', "#/", false);
+    document.getElementById("fn").addEventListener("submit", function (e) { e.preventDefault(); var se = document.getElementById("n_senha").value, er = document.getElementById("nerr"); if (se.length < 8) { er.textContent = "A senha precisa ter pelo menos 8 caracteres."; return; } Nuvem.novaSenha(RECUP, se).then(function () { RECUP = null; toast("Senha alterada. Entre com a nova."); ir("#/entrar"); }).catch(function (x) { er.textContent = x.message; }); });
+  };
+  ROTAS.conta = function () {
+    var u = Nuvem.usuario();
+    if (!u) { ir("#/entrar"); return; }
+    page(topo("Conta", true) + "<h1>Minha conta</h1>" + '<div class="card"><div class="kv"><span>E-mail</span><b>' + esc(u.email) + '</b></div><div class="kv"><span>Seus dados</span><b>' + rotuloNuvem(Nuvem.status) + '</b></div></div><p class="sm mut">Seus dados ficam guardados na sua conta e aparecem em qualquer aparelho em que você entrar.</p><div class="gap"><button class="btn out" data-act="sincronizarJa">Salvar agora</button><button class="btn out" data-act="sairConta">Sair da conta</button><a class="btn out" href="#/privacidade">Privacidade e dados</a></div>', "#/mais", true);
+  };
+  ACT.sincronizarJa = function () { Nuvem.enviar().then(function () { toast(Nuvem.status === "salvo" ? "Tudo salvo" : "Vou tentar de novo em instantes"); rota(); }); };
+  ACT.sairConta = function () { if (!confirm("Sair da conta? Os dados continuam salvos na nuvem, mas este aparelho será limpo.")) return; Nuvem.sair(); F.zerar(); S = F.estado; localStorage.removeItem("fia.semconta"); ir("#/bemvindo"); };
+  /* ---- páginas legais ---- */
+  function legal(t, corpo) { page(topo("", true) + "<h1>" + t + "</h1>" + corpo + '<p class="sm mut" style="margin-top:20px">Atualizado em dezembro de 2026.</p>', "#/mais", true); }
+  ROTAS.termos = function () { legal("Termos de uso", '<p>O FiscalizaIA é uma ferramenta de apoio para MEI e empresas do Simples Nacional. Ele organiza prazos, calcula valores estimados de imposto e guarda seus registros.</p><h2>O que o app não é</h2><p>O app não substitui um contador e não presta serviço contábil. Os valores de imposto são estimativas calculadas com as regras públicas. A guia oficial emitida pela Receita Federal é sempre a que vale. Você é responsável pelas informações que digita e pelos pagamentos e declarações da sua empresa.</p><h2>Sua conta</h2><p>Você é responsável por guardar sua senha. Pode apagar sua conta e seus dados quando quiser.</p><h2>Notas fiscais</h2><p>Enquanto a emissão pelo app não estiver ligada para a sua empresa, a nota fica como rascunho e precisa ser emitida no portal da prefeitura ou da Receita.</p><h2>Contato</h2><p>suporte@appsmobile.com.br</p>'); };
+  ROTAS.privacidade = function () { legal("Privacidade e dados (LGPD)", '<p>Guardamos apenas o que você digita: dados da empresa, clientes, fornecedores, notas, lançamentos e funcionários, além do seu e-mail e nome.</p><h2>Para que usamos</h2><p>Só para o app funcionar para você: calcular, lembrar prazos e mostrar seus dados em vários aparelhos. Não vendemos nem compartilhamos seus dados.</p><h2>Onde ficam</h2><p>Em servidores seguros no Brasil (Supabase, região São Paulo), com acesso limitado à sua conta. Para buscar CNPJ, CEP e feriados o app consulta serviços públicos (BrasilAPI). Esses serviços recebem apenas o número consultado.</p><h2>Seus direitos</h2><p>Você pode baixar uma cópia dos seus dados em Minha empresa e pedir a exclusão da conta e de tudo o que foi guardado pelo e-mail suporte@appsmobile.com.br.</p><h2>Dados de terceiros</h2><p>Os dados de clientes e funcionários que você cadastra são de responsabilidade da sua empresa, que é a controladora deles.</p>'); };
+
   /* ---------- início ---------- */
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () { });
   F.buscarFeriados(new Date().getFullYear()).then(function (f) { feriados = f; });
-  rota();
+  F.aoSalvar = Nuvem.agendar;
+  (function boot() {
+    var h = location.hash, m = h.match(/access_token=([^&]+).*type=recovery/);
+    if (m) { RECUP = decodeURIComponent(m[1]); history.replaceState(null, "", location.pathname + "#/nova-senha"); }
+    if (Nuvem.logado()) { Nuvem.sincronizarInicio().then(function () { S = F.estado; rota(); }).catch(function () { }); }
+    rota();
+  })();
 })();

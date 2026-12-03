@@ -12,8 +12,10 @@ var FIA = (function () {
     try { var s = JSON.parse(localStorage.getItem(KEY)); if (s) estado = Object.assign(vazio(), s); } catch (e) {}
     return estado;
   }
-  function salvar() { try { localStorage.setItem(KEY, JSON.stringify(estado, function (k, v) { return k.indexOf("__") === 0 ? undefined : v; })); } catch (e) {} }
-  function zerar() { estado = vazio(); salvar(); }
+  function serializar() { return JSON.stringify(estado, function (k, v) { return k.indexOf("__") === 0 ? undefined : v; }); }
+  function salvar(semNuvem) { try { localStorage.setItem(KEY, serializar()); } catch (e) {} if (!semNuvem && typeof FIA !== "undefined" && FIA.aoSalvar) FIA.aoSalvar(); }
+  function definir(obj) { Object.keys(estado).forEach(function (k) { delete estado[k]; }); Object.assign(estado, vazio(), obj || {}); salvar(true); return estado; }
+  function zerar() { definir(vazio()); }
   function uid() { return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4); }
 
   /* ---------- formatação ---------- */
@@ -245,7 +247,7 @@ var FIA = (function () {
   }
   function limiteMei(ano) { var m = receitasPorMes(), s = 0; Object.keys(m).forEach(function (k) { if (k.slice(0, 4) == ano) s += m[k]; }); return s; }
 
-  return { carregar: carregar, salvar: salvar, zerar: zerar, uid: uid, get estado() { return estado; },
+  return { carregar: carregar, salvar: salvar, definir: definir, serializar: serializar, zerar: zerar, uid: uid, get estado() { return estado; },
     brl: brl, soNum: soNum, maskCnpj: maskCnpj, maskCpf: maskCpf, maskDoc: maskDoc, maskFone: maskFone, maskCep: maskCep, maskValor: maskValor, fmtValor: fmtValor, parseValor: parseValor,
     cnpjValido: cnpjValido, cpfValido: cpfValido, dasMei: dasMei, calcSimples: calcSimples, ANEXOS: ANEXOS, aliqEfetiva: aliqEfetiva, SALARIO_MIN: SALARIO_MIN,
     MESES: MESES, vencimentoDas: vencimentoDas, fmtData: fmtData, diasAte: diasAte, obrigacoes: obrigacoes, diaUtil: diaUtil,
