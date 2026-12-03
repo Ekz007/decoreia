@@ -292,3 +292,5 @@ footer a{margin-right:18px}
 .xi .tabs span{white-space:nowrap;padding:4px 7px}.xi .tabs{gap:2px;padding:10px 6px 8px}
 @media(max-width:860px){.xtab.hm th:nth-child(2),.xtab.hm td:nth-child(2){display:none}}
 section[id]{scroll-margin-top:72px}
+
+.st{margin:8px 0 10px;font-size:.85rem;color:#5E5A72}.st b{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.74rem;margin-right:4px}.st.on b{background:#DDFBEE;color:#0A6B43}.st.soon b{background:#FEF0D3;color:#8A4B06}.btn.ghost{background:transparent;color:inherit;border:1.5px solid currentColor}

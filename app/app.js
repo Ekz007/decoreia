@@ -5,7 +5,7 @@
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var hojeISO = function () { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   var fmtISO = function (s) { return s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : ""; };
-  var feriados = [];
+  var feriados = [], CTX = {};
   var instalar = null;
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); instalar = e; });
 
@@ -17,7 +17,7 @@
   function ir(h) { location.hash = h; }
 
   /* ---------- casca ---------- */
-  var NAV = [["#/", "🏠", "Início"], ["#/notas", "🧾", "Notas"], ["#/dinheiro", "💰", "Dinheiro"], ["#/agenda", "📅", "Agenda"], ["#/mais", "☰", "Mais"]];
+  var NAV = [["#/", "🏠", "Início"], ["#/notas", "🧾", "Notas"], ["#/financeiro", "💰", "Dinheiro"], ["#/agenda", "📅", "Agenda"], ["#/mais", "☰", "Mais"]];
   function drawNav(on, mostrar) {
     $nav.className = mostrar ? "" : "off"; document.body.classList.toggle("sem-nav", !mostrar);
     $nav.innerHTML = NAV.map(function (n) { return '<a href="' + n[0] + '" class="' + (n[0] === on ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</a>"; }).join("");
@@ -89,7 +89,7 @@
   function rota() {
     var h = location.hash.replace(/^#\/?/, ""), p = h.split("?")[0].split("/"), nome = p[0] || "inicio";
     W = nome === "comecar" || nome === "imposto" || nome === "nota" || nome === "pix" ? W : null;
-    var livres = ["comecar", "bemvindo", "entrar", "nova-senha", "mais", "integracoes", "termos", "privacidade", "conta"];
+    var livres = ["comecar", "bemvindo", "entrar", "nova-senha", "mais", "integracoes", "termos", "privacidade", "conta", "cobranca"];
     if (!emp() && livres.indexOf(nome) < 0) { ir(Nuvem.logado() || localStorage.getItem("fia.semconta") ? "#/comecar" : "#/bemvindo"); return; }
     (ROTAS[nome] || ROTAS.inicio)(p.slice(1), new URLSearchParams(h.split("?")[1] || ""));
   }
@@ -188,12 +188,16 @@
       ["👥", "Cadastrar cliente ou fornecedor", "Busca pelo CNPJ", "#/cadastros", false]
     ];
     page(topo(e.regime === "mei" ? "MEI" : e.hibrido ? "Simples híbrido" : "Simples") + "<h1>" + saud + ", " + esc(e.nome) + "!</h1><p class=\"mut\">" + esc(e.razao || "Sua empresa") + " · " + mes + "</p>" + hero + lim +
-      "<h2>O que você quer fazer?</h2>" + tarefas.map(function (t) { return '<a class="tarefa" href="' + t[3] + '"><span class="e">' + t[0] + '</span><span class="t"><b>' + t[1] + "</b><span>" + t[2] + "</span></span>›</a>"; }).join("") +
+      homeExtra() + "<h2>O que você quer fazer?</h2>" + tarefas.map(function (t) { return '<a class="tarefa" href="' + t[3] + '"><span class="e">' + t[0] + '</span><span class="t"><b>' + t[1] + "</b><span>" + t[2] + "</span></span>›</a>"; }).join("") +
       (e.hibrido ? '<div class="card lav"><b>Simples híbrido</b><p class="sm mut" style="margin:6px 0 0">A partir de 2027 o IBS e a CBS passam a ser pagos por fora do DAS, por semestre. Quando as regras forem finais, o app calcula e avisa você.</p></div>' : "") +
       '<div class="card lav"><b>Ficou com dúvida?</b><p class="sm mut" style="margin:6px 0 12px">Pergunte em português normal.</p><a class="btn out" href="#/ajuda">Falar com a ajuda</a></div>', "#/");
     F.buscarFeriados(h.getFullYear()).then(function (f) { if (f.length && !feriados.length) { feriados = f; if (location.hash === "" || location.hash === "#/") rota(); } });
     lembretes(obrig);
   };
+  function homeExtra() {
+    var p = F.listaPendencias(), alta = p.filter(function (x) { return x.g === "alta"; }).length, m = Calc.missao(S, new Date()), pct = Math.round(m.feitos / m.total * 100);
+    return '<a class="tarefa" href="#/pendencias"><span class="e">📌</span><span class="t"><b>' + (p.length ? p.length + " pendência(s)" : "Nenhuma pendência") + "</b><span>" + (alta ? alta + " urgente(s). Toque para resolver" : p.length ? "Toque para ver" : "Tudo em dia") + '</span></span>›</a><a class="tarefa" href="#/missao"><span class="e">🎯</span><span class="t"><b>Missão de ' + m.mes + ": " + m.feitos + " de " + m.total + '</b><div class="bar" style="margin:6px 0 0"><i style="width:' + pct + '%"></i></div></span>›</a>';
+  }
   function lembretes(obrig) {
     if (!S.integ.lembretes || !("Notification" in window) || Notification.permission !== "granted") return;
     var hoje = hojeISO();
@@ -347,7 +351,7 @@
     var ent = 0, sai = 0; l.filter(function (x) { return x.data.slice(0, 7) === mes; }).forEach(function (x) { if (x.valor >= 0) ent += x.valor; else sai += -x.valor; });
     page(topo("Dinheiro") + "<h1>Seu dinheiro</h1>" + '<div class="row"><div class="card"><div class="sm mut">Entrou no mês</div><div class="pos" style="font-size:1.3rem">' + F.brl(ent) + '</div></div><div class="card"><div class="sm mut">Saiu no mês</div><div class="neg" style="font-size:1.3rem">' + F.brl(sai) + '</div></div></div><div class="card"><div class="sm mut">Sobrou</div><div class="num">' + F.brl(ent - sai) + "</div></div>" +
       '<div class="gap"><label class="btn" style="cursor:pointer">Enviar o extrato do banco<input type="file" id="arq" accept=".ofx,.csv,.txt,.pdf,application/pdf" hidden></label><a class="btn out" href="#/lancar">Anotar uma entrada ou saída</a></div><p class="sm mut" style="margin-top:8px">Pode enviar o extrato em PDF, OFX ou CSV. Se o PDF for uma foto (escaneado), peça o OFX no app do banco, em "Exportar extrato".</p>' +
-      (l.length ? '<div class="card lista">' + l.slice(0, 40).map(function (x) { return '<div class="it"><div><b>' + esc(x.desc) + "</b><small>" + fmtISO(x.data) + " · " + esc(x.categoria) + '</small></div><span><span class="' + (x.valor >= 0 ? "pos" : "neg") + '">' + F.brl(x.valor) + '</span> <button class="back" style="width:34px;height:34px;font-size:.9rem;margin-left:4px" data-act="apagarLanc" data-arg="' + x.id + '" aria-label="Apagar">✕</button></span></div>'; }).join("") + "</div>" : '<div class="vazio"><div class="e">💰</div><p>Nenhum lançamento ainda.</p></div>'), "#/dinheiro");
+      (l.length ? '<div class="card lista">' + l.slice(0, 40).map(function (x) { return '<div class="it"><div><b>' + esc(x.desc) + "</b><small>" + fmtISO(x.data) + " · " + esc(x.categoria) + (x.anexo || x.anexoLocal ? ' · <a href="#" data-act="verAnexo" data-arg="' + x.id + '" style="color:var(--roxo)">📎 ver foto</a>' : "") + '</small></div><span><span class="' + (x.valor >= 0 ? "pos" : "neg") + '">' + F.brl(x.valor) + '</span> <button class="back" style="width:34px;height:34px;font-size:.9rem;margin-left:4px" data-act="apagarLanc" data-arg="' + x.id + '" aria-label="Apagar">✕</button></span></div>'; }).join("") + "</div>" : '<div class="vazio"><div class="e">💰</div><p>Nenhum lançamento ainda.</p></div>'), "#/dinheiro");
     var inp = document.getElementById("arq");
     if (inp) inp.addEventListener("change", function () {
       var f = inp.files[0]; if (!f) return;
@@ -403,8 +407,9 @@
   /* ============ COBRAR COM PIX ============ */
   ROTAS.pix = function () {
     var e = emp(), px = S.integ.pix;
+    var qs = new URLSearchParams((location.hash.split("?")[1] || ""));
     wiz({
-      titulo: "Cobrar com Pix", nav: "#/", init: { chave: px.chave, nome: px.nome || e.fantasia || e.razao || "", cidade: px.cidade || e.municipio || "" }, final: "Gerar o Pix",
+      titulo: "Cobrar com Pix", nav: "#/", init: { chave: px.chave, nome: px.nome || e.fantasia || e.razao || "", cidade: px.cidade || e.municipio || "", valor: qs.get("v") ? F.fmtValor(Number(qs.get("v"))) : "", msg: qs.get("d") || "" }, final: "Gerar o Pix",
       steps: [
         { se: function () { return !px.chave; }, titulo: "Qual é a sua chave Pix?", dica: "É onde o dinheiro vai cair. Pode ser CNPJ, e-mail, celular ou chave aleatória.", render: function (d) { return campo("chave", d, "", { ph: "Sua chave Pix" }) + campo("nome", d, "Nome que aparece para quem paga", { ph: "Nome da empresa" }) + campo("cidade", d, "Cidade", { ph: "Sua cidade" }); }, valida: function (d) { return (d.chave || "").trim().length < 5 ? "Digite a chave Pix." : (d.nome || "").trim().length < 2 ? "Digite o nome." : (d.cidade || "").trim().length < 2 ? "Digite a cidade." : null; } },
         { titulo: "Quanto você quer cobrar?", render: function (d) { return campo("valor", d, "Valor", { mask: "valor", im: "decimal", ph: "Ex: 350 ou 350,50" }) + campo("msg", d, "Para quê? (opcional)", { ph: "Ex: Serviço de maio" }); }, valida: function (d) { return F.parseValor(d.valor) <= 0 ? "Digite o valor." : null; } },
@@ -412,7 +417,7 @@
           titulo: "Pronto! Mande para o cliente", sem_botao: true,
           render: function (d) {
             var v = F.parseValor(d.valor), cod = F.brcode((d.chave || px.chave).trim(), d.nome || px.nome, d.cidade || px.cidade, v, "FIA" + Date.now().toString(36), d.msg);
-            return '<div class="card c"><div class="num" style="font-size:1.8rem">' + F.brl(v) + '</div>' + '<div class="qr">' + F.qrSvg(cod) + '</div><p class="sm mut">O cliente aponta a câmera do banco para o QR Code.</p></div><div class="gap"><button class="btn" data-act="copiar" data-txt="' + esc(cod) + '" data-msg="Pix copia e cola copiado">Copiar o Pix copia e cola</button><a class="btn out" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent("Olá! Segue o Pix de " + F.brl(v) + (d.msg ? " (" + d.msg + ")" : "") + ". Copia e cola:\n" + cod) + '">Enviar pelo WhatsApp</a><a class="btn out" href="#/">Voltar ao início</a></div>';
+            return '<div class="card c"><div class="num" style="font-size:1.8rem">' + F.brl(v) + '</div>' + '<div class="qr">' + F.qrSvg(cod) + '</div><p class="sm mut">O cliente aponta a câmera do banco para o QR Code.</p></div><div class="gap"><button class="btn" data-act="copiar" data-txt="' + esc(cod) + '" data-msg="Pix copia e cola copiado">Copiar o Pix copia e cola</button><button class="btn out" data-act="copiar" data-txt="' + esc(F.linkCobranca({ k: (d.chave || px.chave).trim(), n: d.nome || px.nome, c: d.cidade || px.cidade, v: v, d: d.msg || "", t: Date.now() })) + '" data-msg="Link de cobrança copiado">Copiar o link de cobrança</button><a class="btn out" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent("Olá! Segue a cobrança de " + F.brl(v) + (d.msg ? " (" + d.msg + ")" : "") + ". Pague pelo link:\n" + F.linkCobranca({ k: (d.chave || px.chave).trim(), n: d.nome || px.nome, c: d.cidade || px.cidade, v: v, d: d.msg || "", t: Date.now() })) + '">Enviar o link pelo WhatsApp</a><a class="btn out" href="#/">Voltar ao início</a></div>';
           }
         }
       ],
@@ -436,7 +441,7 @@
   ROTAS.mais = function () {
     var e = emp();
     var item = function (ic, t, s, h) { return '<a class="tarefa" href="' + h + '"><span class="e">' + ic + '</span><span class="t"><b>' + t + "</b><span>" + s + "</span></span>›</a>"; };
-    page(topo("Mais") + "<h1>Mais coisas</h1>" + (e ? item("👥", "Clientes e fornecedores", S.clientes.length + " clientes, " + S.fornecedores.length + " fornecedores", "#/cadastros") + item("🧑‍💼", "Funcionários", S.funcionarios.length ? S.funcionarios.length + " cadastrados" : "Cadastre quem trabalha com você", "#/funcionarios") + item("🔌", "Integrações", "Receita, Pix, calendário, WhatsApp e mais", "#/integracoes") + item("💬", "Ajuda", "Pergunte em português normal", "#/ajuda") + item("🏢", "Minha empresa", esc(e.razao || "Ver dados"), "#/perfil") : item("🚀", "Começar", "Cadastre sua empresa", "#/comecar") + item("🔌", "Integrações", "Veja o que está ligado", "#/integracoes")) + (Nuvem.logado() ? item("☁️", "Minha conta", esc(Nuvem.usuario().email), "#/conta") : item("☁️", "Criar conta grátis", "Guarde seus dados e use em qualquer aparelho", "#/entrar?m=novo")) + item("📄", "Termos e privacidade", "Como cuidamos dos seus dados", "#/privacidade") +
+    page(topo("Mais") + "<h1>Mais coisas</h1>" + (e ? item("👥", "Clientes e fornecedores", S.clientes.length + " clientes, " + S.fornecedores.length + " fornecedores", "#/cadastros") + (CTX.extraMenu ? CTX.extraMenu(item) : "") + item("🧑‍💼", "Funcionários", S.funcionarios.length ? S.funcionarios.length + " cadastrados" : "Cadastre quem trabalha com você", "#/funcionarios") + item("🔌", "Integrações", "Receita, Pix, calendário, WhatsApp e mais", "#/integracoes") + item("💬", "Ajuda", "Pergunte em português normal", "#/ajuda") + item("🏢", "Minha empresa", esc(e.razao || "Ver dados"), "#/perfil") : item("🚀", "Começar", "Cadastre sua empresa", "#/comecar") + item("🔌", "Integrações", "Veja o que está ligado", "#/integracoes")) + (Nuvem.logado() ? item("☁️", "Minha conta", esc(Nuvem.usuario().email), "#/conta") : item("☁️", "Criar conta grátis", "Guarde seus dados e use em qualquer aparelho", "#/entrar?m=novo")) + item("📄", "Termos e privacidade", "Como cuidamos dos seus dados", "#/privacidade") +
       '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="instalar">Instalar no celular</button></div><p class="sm mut c" style="margin-top:18px">FiscalizaIA · seus dados ficam só neste aparelho</p>', "#/mais");
   };
   ROTAS.perfil = function () {
@@ -575,6 +580,8 @@
   /* ---------- início ---------- */
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () { });
   F.buscarFeriados(new Date().getFullYear()).then(function (f) { feriados = f; });
+  CTX = { F: F, S: S, ROTAS: ROTAS, ACT: ACT, esc: esc, page: page, topo: topo, wiz: wiz, campo: campo, opts: opts, toast: toast, ir: ir, save: save, rota: rota, emp: emp, fmtISO: fmtISO, hojeISO: hojeISO, baixar: baixar, redraw: function () { drawW(); }, feriados: function () { return feriados; } };
+  FIAMod(CTX);
   F.aoSalvar = Nuvem.agendar;
   (function boot() {
     var h = location.hash, m = h.match(/access_token=([^&]+).*type=recovery/);

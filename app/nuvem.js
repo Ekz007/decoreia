@@ -49,7 +49,7 @@ var Nuvem = (function () {
   function baixar() {
     return garantir().then(function () { return req("/rest/v1/fia_estado?select=estado,versao,atualizado"); }).then(function (l) { return l && l[0] ? l[0] : null; });
   }
-  var LISTAS = ["clientes", "fornecedores", "notas", "lancamentos", "funcionarios"];
+  var LISTAS = ["clientes", "fornecedores", "notas", "lancamentos", "funcionarios", "contas"];
   function mesclar(srv, loc) { // une listas por id; o resto vem do servidor, com o local preenchendo o que falta
     var r = Object.assign({}, loc, srv);
     LISTAS.forEach(function (k) { var m = {}, o = []; (srv[k] || []).concat(loc[k] || []).forEach(function (x) { if (x && x.id && !m[x.id]) { m[x.id] = 1; o.push(x); } else if (x && !x.id) o.push(x); }); r[k] = o; });
@@ -83,7 +83,19 @@ var Nuvem = (function () {
       setVersao(r ? r.versao : 0); setStatus("salvo");
     });
   }
+  /* ---- anexos (fotos) e certificado ---- */
+  function enviarAnexo(blob, ext) {
+    return garantir().then(function () {
+      var path = sess.user.id + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + "." + ext;
+      return fetch(URL + "/storage/v1/object/fia-anexos/" + path, { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + sess.access_token, "Content-Type": blob.type || "image/jpeg", "x-upsert": "false" }, body: blob }).then(function (r) { if (!r.ok) throw new Error("upload"); return path; });
+    });
+  }
+  function urlAnexo(path) { return garantir().then(function () { return req("/storage/v1/object/sign/fia-anexos/" + path, { method: "POST", body: { expiresIn: 300 } }); }).then(function (j) { return URL + "/storage/v1" + j.signedURL; }); }
+  function funcCert(b) { return garantir().then(function () { return fetch(URL + "/functions/v1/fia-certificado", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json" }, body: JSON.stringify(b) }); }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || "Não consegui concluir. Tente de novo."); return j; }); }); }
+  function certificado() { return funcCert({ acao: "status" }).then(function (j) { return j.certificado; }); }
+  function enviarCertificado(b64, senha, cnpj) { return funcCert({ acao: "enviar", pfx_b64: b64, senha: senha, cnpj: cnpj }); }
+  function revogarCertificado() { return funcCert({ acao: "revogar" }); }
   window.addEventListener("online", function () { if (sess && (status === "offline" || status === "erro")) enviar(); });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && sess && Date.now() - ultimo > 60000) baixar().then(function (r) { if (r && r.versao > versao() && !enviando) { FIA.definir(r.estado); setVersao(r.versao); ultimo = Date.now(); setStatus("salvo"); window.dispatchEvent(new Event("fia-sync")); } }).catch(function () {}); });
-  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, get status() { return status; }, renovar: renovar };
+  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
 })();

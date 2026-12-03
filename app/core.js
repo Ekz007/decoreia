@@ -5,7 +5,7 @@ var FIA = (function () {
   /* ---------- armazenamento local ---------- */
   var KEY = "fia.v1";
   var vazio = function () {
-    return { empresa: null, clientes: [], fornecedores: [], notas: [], lancamentos: [], funcionarios: [], guias: {}, feitos: {}, integ: { nfse: { provedor: "", token: "" }, ia: { url: "" }, pix: { chave: "", nome: "", cidade: "" }, lembretes: false }, criado: Date.now() };
+    return { empresa: null, clientes: [], fornecedores: [], notas: [], lancamentos: [], funcionarios: [], contas: [], guias: {}, feitos: {}, integ: { nfse: { provedor: "", token: "" }, ia: { url: "" }, pix: { chave: "", nome: "", cidade: "" }, lembretes: false }, criado: Date.now() };
   };
   var estado = vazio();
   function carregar() {
