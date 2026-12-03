@@ -11,6 +11,7 @@ window.FIAReceita = function (X) {
     return false;
   }
   function baixarPdf(b64, nome) { var bin = atob(b64), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); var u = URL.createObjectURL(new Blob([a], { type: "application/pdf" })); var w = window.open(u, "_blank"); if (!w) { var l = document.createElement("a"); l.href = u; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); } }
+  F.abrirPdfB64 = baixarPdf;
   function erroTela(e, titulo) { page(topo("Receita", true) + "<h1>" + titulo + '</h1><div class="card" style="border-color:var(--bad)"><b>Não deu certo</b><p class="sm" style="margin:8px 0 0">' + esc(e.message) + '</p></div><div class="gap"><button class="btn out" data-act="receitaTentar">Tentar de novo</button><a class="btn out" href="#/receita">Voltar</a></div>', "#/mais", true); }
   ACT.receitaTentar = function () { rota(); };
 

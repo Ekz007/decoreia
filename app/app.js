@@ -39,7 +39,7 @@
     var pr = '<div class="prog">' + st.map(function (_, k) { return '<i class="' + (k < W.i ? "on" : k === W.i ? "now" : "") + '"></i>'; }).join("") + "</div><div class=\"pass\">Passo " + (W.i + 1) + " de " + n + "</div>";
     var ultimo = W.i === n - 1;
     var corpo = s.render(W.d, W);
-    page(topo(W.cfg.titulo, true) + pr + "<h1>" + s.titulo + "</h1>" + (s.dica ? '<p class="mut">' + s.dica + "</p>" : "") + '<div id="wb">' + corpo + '</div><div class="err" id="werr">' + esc(W.msg) + '</div><div class="gap" style="margin-top:18px">' + (s.sem_botao ? "" : '<button class="btn" data-act="wnext">' + (s.botao || (ultimo ? (W.cfg.final || "Concluir") : "Continuar")) + "</button>") + (s.pular ? '<button class="btn out" data-act="wpular">' + s.pular + "</button>" : "") + "</div>", W.cfg.nav || "#/mais", false);
+    page(topo(W.cfg.titulo, true) + pr + "<h1>" + s.titulo + "</h1>" + (s.dica ? '<p class="mut">' + s.dica + "</p>" : "") + '<div id="wb">' + corpo + '</div><div class="err" id="werr">' + esc(W.msg) + '</div><div class="gap" style="margin-top:18px">' + (s.sem_botao ? "" : '<button class="btn" data-act="wnext">' + ((typeof s.botao === "function" ? s.botao(W.d) : s.botao) || (ultimo ? (W.cfg.final || "Concluir") : "Continuar")) + "</button>") + ((typeof s.pular === "function" ? s.pular(W.d) : s.pular) ? '<button class="btn out" data-act="wpular">' + (typeof s.pular === "function" ? s.pular(W.d) : s.pular) + "</button>" : "") + "</div>", W.cfg.nav || "#/mais", false);
     if (s.depois) s.depois(W.d, W);
     var f = $app.querySelector("input:not([type=hidden]),select"); if (f && !f.value && s.foco !== false) setTimeout(function () { try { f.focus({ preventScroll: true }); } catch (e) { } }, 60);
   }
@@ -276,7 +276,14 @@
     var n = S.notas.filter(function (x) { return x.id === p[0]; })[0]; if (!n) { ir("#/notas"); return; }
     var txt = "Olá! Segue o resumo da sua compra: " + n.descricao + ", " + F.brl(n.valor) + ". Obrigado!";
     page(topo("Nota " + n.numero, true) + "<h1>" + F.brl(n.valor) + '</h1><div class="card"><div class="kv"><span>Cliente</span><b>' + esc(n.clienteNome) + '</b></div><div class="kv"><span>O que foi</span><b>' + esc(n.descricao) + '</b></div><div class="kv"><span>Data</span><b>' + fmtISO(n.data) + '</b></div>' + (n.ncm ? '<div class="kv"><span>NCM</span><b>' + esc(n.ncm) + "</b></div>" : "") + (n.numOficial ? '<div class="kv"><span>Número oficial</span><b>' + esc(n.numOficial) + "</b></div>" : "") + '<div class="kv"><span>Situação</span><b>' + (n.status === "emitida" ? "Emitida" : n.status === "cancelada" ? "Cancelada" : "Rascunho") + "</b></div></div>" +
-      '<div class="gap">' + (n.status === "rascunho" ? '<div class="card lav"><b>Já emitiu no site da prefeitura?</b><p class="sm mut">Digite o número oficial para marcar como emitida.</p><input id="numof" placeholder="Número da nota" inputmode="numeric"><button class="btn" style="margin-top:10px" data-act="marcarEmitida" data-arg="' + n.id + '">Marcar como emitida</button></div>' : "") + (n.clienteFone ? '<a class="btn out" target="_blank" rel="noopener" href="' + F.waLink(n.clienteFone, txt) + '">Avisar no WhatsApp</a>' : "") + '<a class="btn out" href="#/pix">Cobrar com Pix</a>' + (n.status !== "cancelada" ? '<button class="btn out" style="color:var(--bad)" data-act="cancelarNota" data-arg="' + n.id + '">Cancelar esta nota</button>' : "") + "</div>", "#/notas", true);
+      '<div class="gap">' + (n.status === "rascunho" ? '<div class="card lav"><b>Já emitiu no site da prefeitura?</b><p class="sm mut">Digite o número oficial para marcar como emitida.</p><input id="numof" placeholder="Número da nota" inputmode="numeric"><button class="btn" style="margin-top:10px" data-act="marcarEmitida" data-arg="' + n.id + '">Marcar como emitida</button></div>' : "") + (n.clienteFone ? '<a class="btn out" target="_blank" rel="noopener" href="' + F.waLink(n.clienteFone, txt) + '">Avisar no WhatsApp</a>' : "") + '<a class="btn out" href="#/pix">Cobrar com Pix</a>' + (n.chave && Nuvem.receitaAtiva() ? '<button class="btn" data-act="verNfse" data-arg="' + n.chave + '">Abrir a nota oficial (PDF)</button>' : "") + (n.chave && n.status !== "cancelada" && Nuvem.receitaAtiva() ? '<div class="card"><b>Cancelar na Receita</b><p class="sm mut">Só para erro na emissão ou serviço não prestado. Explique o motivo (mínimo 15 letras).</p><input id="motivoNfse" placeholder="Ex: valor digitado errado"><div class="err" id="e_motivo"></div><button class="btn out" style="color:var(--bad);margin-top:10px" data-act="cancelarNfse" data-arg="' + n.id + '">Cancelar a nota</button></div>' : (n.status !== "cancelada" ? '<button class="btn out" style="color:var(--bad)" data-act="cancelarNota" data-arg="' + n.id + '">Cancelar esta nota</button>' : "")) + "</div>", "#/notas", true);
+  };
+  ACT.verNfse = function (chave) { Nuvem.receita("/v1/nfse/arquivos", { chave: chave }).then(function (r) { if (r.pdf && F.abrirPdfB64) F.abrirPdfB64(r.pdf, "nfse.pdf"); else toast("PDF indisponível. O XML oficial está guardado."); }).catch(function (e) { toast(e.message); }); };
+  ACT.cancelarNfse = function (id) {
+    var n = S.notas.filter(function (x) { return x.id === id; })[0], m = (document.getElementById("motivoNfse").value || "").trim(), er = document.getElementById("e_motivo");
+    if (m.length < 15) { er.textContent = "Explique com pelo menos 15 letras."; return; }
+    if (!confirm("Cancelar a nota na Receita? Isso não pode ser desfeito.")) return;
+    Nuvem.receita("/v1/nfse/cancelar", { chave: n.chave, motivo: m }).then(function (r) { if (r.status === "ok") { n.status = "cancelada"; save(); toast("Nota cancelada na Receita"); rota(); } else toast(r.mensagem || "Cancelamento na fila"); }).catch(function (e) { er.textContent = e.message; });
   };
   ACT.marcarEmitida = function (id) { var v = document.getElementById("numof").value.trim(); if (!v) { toast("Digite o número da nota"); return; } var n = S.notas.filter(function (x) { return x.id === id; })[0]; n.numOficial = v; n.status = "emitida"; save(); toast("Nota marcada como emitida"); rota(); };
   ACT.cancelarNota = function (id) { if (!confirm("Cancelar essa nota? Ela deixa de contar no seu faturamento.")) return; var n = S.notas.filter(function (x) { return x.id === id; })[0]; n.status = "cancelada"; save(); toast("Nota cancelada"); rota(); };
@@ -297,9 +304,12 @@
           render: function (d) { return opts("tipo", [["servico", "Um serviço", "", "🛠️"], ["produto", "Um produto", "", "📦"]], d.tipo) + campo("descricao", d, "Descrição", { ph: d.tipo === "produto" ? "Ex: Camiseta algodão" : "Ex: Conserto de ar-condicionado" }) + (d.tipo === "produto" ? campo("ncm", d, "NCM (opcional)", { im: "numeric", ph: "8 números", dica: "É o código do produto. Se não souber, deixe em branco." }) : ""); },
           valida: function (d) { return (d.descricao || "").trim().length < 3 ? "Escreva o que foi vendido." : null; }
         },
+        { se: function (d) { return d.tipo === "servico" && Nuvem.logado() && Nuvem.receitaAtiva(); }, titulo: "Qual é o código do serviço?", dica: "É o número de 6 dígitos que identifica o serviço na nota (tabela nacional). Se não souber, pergunte ao seu contador ou veja a lista oficial.",
+          render: function (d) { return campo("cTribNac", d, "", { im: "numeric", ph: "Ex: 010101" }) + '<div class="gap" style="margin-top:12px">' + [["010101", "Análise e desenvolvimento de sistemas"], ["170101", "Assessoria ou consultoria"]].map(function (x) { return '<button class="opt" data-set="cTribNac=' + x[0] + '"><span class="e">🧾</span><div><b>' + x[0] + '</b><span class="d">' + x[1] + '</span></div></button>'; }).join("") + '</div><a class="btn sm out" style="margin-top:12px" target="_blank" rel="noopener" href="https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica">Ver a lista oficial</a>'; },
+          valida: function (d) { return F.soNum(d.cTribNac).length === 6 ? null : "O código tem 6 números, como 010101."; } },
         { titulo: "Qual é o valor?", render: function (d) { return campo("valor", d, "Valor total", { mask: "valor", im: "decimal", ph: "Ex: 350 ou 350,50" }) + campo("data", d, "Data", { type: "date" }); }, valida: function (d) { return F.parseValor(d.valor) <= 0 ? "Digite o valor da venda." : null; } },
         {
-          titulo: "Confira tudo antes de salvar", botao: "Está certo, salvar",
+          titulo: "Confira tudo antes de salvar", botao: function (d) { return d.tipo === "servico" && Nuvem.logado() && Nuvem.receitaAtiva() ? "Emitir a nota na Receita" : "Está certo, salvar"; }, pular: function (d) { return d.tipo === "servico" && Nuvem.logado() && Nuvem.receitaAtiva() ? "Salvar só como rascunho" : ""; }, aoPular: function (d) { d.rascunho = true; },
           render: function (d) {
             var v = F.parseValor(d.valor), cli = d.clienteId === "consumidor" ? "Consumidor sem identificação" : (S.clientes.filter(function (c) { return c.id === d.clienteId; })[0] || {}).nome;
             var imp = e.regime === "mei" ? "Sem imposto extra: o MEI paga o valor fixo do DAS." : "Imposto estimado nessa venda: " + F.brl(F.calcSimples(e, v, F.rbt12(new Date()) || e.fat12, 0).valor);
@@ -310,6 +320,7 @@
       ],
       fim: function (d) {
         var cli = S.clientes.filter(function (c) { return c.id === d.clienteId; })[0];
+        if (!d.rascunho && d.tipo === "servico" && Nuvem.logado() && Nuvem.receitaAtiva()) return emitirReal(d, cli);
         var n = { id: F.uid(), numero: S.notas.length + 1, data: d.data || hojeISO(), valor: F.parseValor(d.valor), descricao: d.descricao.trim(), tipo: d.tipo, ncm: d.ncm || "", clienteId: d.clienteId, clienteNome: cli ? cli.nome : "Consumidor", clienteFone: cli ? cli.fone : "", status: S.integ.nfse.provedor && S.integ.nfse.token ? "emitida" : "rascunho", criado: Date.now() };
         S.notas.push(n); save();
         var txt = "Olá! Segue o resumo da sua compra: " + n.descricao + ", " + F.brl(n.valor) + ". Obrigado!";
@@ -317,6 +328,22 @@
       }
     });
   };
+  function emitirReal(d, cli) {
+    var v = F.parseValor(d.valor), e = emp();
+    page(topo("Emitir nota", true) + '<div class="parabens"><div class="e">📤</div><h1>Emitindo a nota...</h1><p class="mut">A Receita confere e autoriza. Pode levar até 30 segundos. Não feche o app.</p></div>', "#/notas", true);
+    var corpo = { tomador: cli && cli.doc ? { doc: cli.doc, nome: cli.nome } : null, cTribNac: F.soNum(d.cTribNac), descricao: d.descricao.trim(), valor: v };
+    if (e.regime !== "mei") corpo.pTotTribSN = Math.max(0.01, F.calcSimples(e, v, F.rbt12(new Date()) || e.fat12, 0).aliqEfetiva);
+    Nuvem.receita("/v1/nfse/emitir", corpo).then(function (r) {
+      var n = { id: F.uid(), numero: S.notas.length + 1, data: d.data || hojeISO(), valor: v, descricao: d.descricao.trim(), tipo: d.tipo, ncm: "", clienteId: d.clienteId, clienteNome: cli ? cli.nome : "Consumidor", clienteFone: cli ? cli.fone : "", status: r.status === "ok" ? "emitida" : "rascunho", chave: r.chave || "", numOficial: r.numero || "", criado: Date.now() };
+      S.notas.push(n); save();
+      if (r.status !== "ok") { sucesso("Nota na fila", r.mensagem || "A Receita não respondeu a tempo. Ela será reenviada sozinha.", "#/notas", "Ver minhas notas"); return; }
+      window.__nfsePdf = r.pdf;
+      var txt = "Olá! Segue a sua nota fiscal de " + F.brl(v) + " (" + n.descricao + "). Obrigado!";
+      sucesso("Nota emitida!", "Nota nº " + n.numOficial + " autorizada pela Receita.", "#/notas", "Ver minhas notas", '<div class="gap" style="margin-bottom:12px">' + (r.pdf ? '<button class="btn" data-act="abrirNfse">Abrir a nota (PDF)</button>' : "") + (cli && cli.fone ? '<a class="btn out" target="_blank" rel="noopener" href="' + F.waLink(cli.fone, txt) + '">Avisar o cliente no WhatsApp</a>' : "") + '<a class="btn out" href="#/pix">Cobrar com Pix</a></div>');
+    }).catch(function (er) { page(topo("Emitir nota", true) + "<h1>A nota não foi emitida</h1>" + '<div class="card" style="border-color:var(--bad)"><b>Veja o motivo</b><p class="sm" style="margin:8px 0 0">' + esc(er.message) + '</p></div><p class="sm mut">Nada foi enviado nem cobrado. Você pode corrigir e tentar de novo, ou salvar como rascunho.</p><div class="gap"><a class="btn" href="#/nota">Tentar de novo</a><button class="btn out" data-act="salvarRascunhoErro">Salvar como rascunho</button></div>', "#/notas", true); window.__nfseErro = { d: d, cli: cli }; });
+  }
+  ACT.abrirNfse = function () { if (window.__nfsePdf && F.abrirPdfB64) F.abrirPdfB64(window.__nfsePdf, "nfse.pdf"); };
+  ACT.salvarRascunhoErro = function () { var x = window.__nfseErro; if (!x) return; var d = x.d, cli = x.cli; S.notas.push({ id: F.uid(), numero: S.notas.length + 1, data: d.data || hojeISO(), valor: F.parseValor(d.valor), descricao: d.descricao.trim(), tipo: d.tipo, ncm: "", clienteId: d.clienteId, clienteNome: cli ? cli.nome : "Consumidor", clienteFone: cli ? cli.fone : "", status: "rascunho", criado: Date.now() }); save(); toast("Salvo como rascunho"); ir("#/notas"); };
   ACT.novoClienteNota = function () { S.__voltaNota = true; ir("#/cadastro/cliente"); };
 
   /* ============ CADASTROS (clientes e fornecedores) ============ */
