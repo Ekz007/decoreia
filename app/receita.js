@@ -37,6 +37,16 @@ window.FIAReceita = function (X) {
     var obter = Nuvem.receitaAtiva() ? Nuvem.receita("/v1/config").catch(function () { return padrao; }) : Promise.resolve(padrao);
     obter.then(function (c) { desenharAutorizar(c, Nuvem.receitaAtiva()); });
   };
+  /* Escolha explícita: quem tem certificado A1 não precisa de procuração; quem não tem autoriza a SYNTHOR. */
+  ROTAS["ativar-notas"] = function () {
+    var cnpj = F.maskCnpj(PROCURADOR_CNPJ), ok = S.nfseAuto && S.nfseAuto.autorizou;
+    page(topo("Emitir notas", true) + "<h1>Como o app emite as suas notas?</h1><p class=\"mut\">São dois caminhos. Escolha o que serve para a sua empresa. Você só precisa de um.</p>" +
+      '<div class="card"><span class="chip g">Opção 1</span><h3 style="margin:10px 0 6px">Tenho certificado digital (A1)</h3><p class="sm mut" style="margin:0 0 10px">Você envia o certificado da empresa uma vez e o app assina as notas com ele. <b>Não precisa de procuração.</b> É o caminho mais direto e vale para notas de serviço e de produto.</p><a class="btn" href="#/certificado">Enviar meu certificado</a></div>' +
+      '<div class="card lav"><span class="chip y">Opção 2</span><h3 style="margin:10px 0 6px">Não tenho certificado</h3><p class="sm mut" style="margin:0 0 10px">Você autoriza o FiscalizaIA a emitir notas de serviço em nome da empresa. É uma procuração da NFS-e, feita uma vez no Portal de Serviços da Receita, sem custo. <b>Vale só para nota de serviço</b>: nota de produto (NF-e) exige certificado.</p>' +
+      '<ol class="sm" style="margin:0 0 12px;padding-left:18px"><li>Abra o Portal de Serviços da Receita e entre com o gov.br da empresa.</li><li>Escolha Nova Autorização (procuração).</li><li>Em quem recebe, cole o CNPJ <b>' + esc(cnpj) + '</b> (SYNTHOR, dona do FiscalizaIA).</li><li>Marque o serviço <b>NFS-e</b> e confirme. Uma procuração genérica não basta.</li></ol>' +
+      '<div class="gap"><button class="btn out" data-act="copiarCnpjProc">Copiar o CNPJ</button><a class="btn out" target="_blank" rel="noopener" href="https://servicos.receitafederal.gov.br/">Abrir o Portal de Serviços</a><button class="btn" data-act="autorizeiNfse">' + (ok ? "Autorização anotada ✓" : "Já autorizei a NFS-e") + '</button></div></div>' +
+      '<p class="sm mut">Se a Receita recusar a nota por falta de autorização, o app avisa e mostra esta tela de novo.</p>', "#/mais", true);
+  };
   var PROCURADOR_CNPJ = "62147365000109", PROCURADOR_NOME = "SYNTHOR TECNOLOGIA EM INTELIGENCIA ARTIFICIAL LTDA";
   function SERVICOS_PADRAO() { return ["Declarações - PGDAS-D e DEFIS", "Caixa Postal - Mensagens", "Situação Fiscal"]; }
   function desenharAutorizar(c, ativo) {

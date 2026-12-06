@@ -340,7 +340,7 @@
     /* quem tem certificado próprio emite com ele; quem não tem emite por procuração (a SYNTHOR assina em nome da empresa) */
     Nuvem.certificado().catch(function () { return null; }).then(function (c) {
       var proprio = !!c && new Date(c.valido_ate) > new Date() && F.soNum(c.cnpj) === F.soNum(e.cnpj);
-      if (!proprio && !(S.nfseAuto && S.nfseAuto.autorizou)) { page(topo("Emitir nota", true) + "<h1>Falta ativar a emissão automática</h1>" + '<div class="card lav"><p class="sm" style="margin:0">Para o app emitir a nota por você, sem certificado, é preciso autorizar a SYNTHOR uma vez no Portal de Serviços da Receita. Leva uns 3 minutos.</p></div><a class="btn" href="#/receita-autorizar">Ativar agora</a><button class="btn out" data-act="salvarRascunhoErro">Salvar como rascunho</button>', "#/notas", true); window.__nfseErro = { d: d, cli: cli }; return null; }
+      if (!proprio && !(S.nfseAuto && S.nfseAuto.autorizou)) { page(topo("Emitir nota", true) + "<h1>Falta ativar a emissão automática</h1>" + '<div class="card lav"><p class="sm" style="margin:0">Para o app emitir a nota por você, escolha como: enviar o seu certificado digital (A1), ou, se não tiver, autorizar a SYNTHOR no Portal de Serviços da Receita. Leva uns 3 minutos.</p></div><a class="btn" href="#/ativar-notas">Escolher como emitir</a><button class="btn out" data-act="salvarRascunhoErro">Salvar como rascunho</button>', "#/notas", true); window.__nfseErro = { d: d, cli: cli }; return null; }
       if (!proprio) corpo.via = "procuracao";
       return Nuvem.receita("/v1/nfse/emitir", corpo);
     }).then(function (r) {
@@ -355,7 +355,7 @@
     }).catch(function (er) {
       window.__nfseErro = { d: d, cli: cli };
       var semProc = er && er.codigo === "sem_procuracao_nfse";
-      page(topo("Emitir nota", true) + "<h1>" + (semProc ? "Falta a autorização da NFS-e" : "A nota não foi emitida") + "</h1>" + '<div class="card" style="border-color:var(--bad)"><b>Veja o motivo</b><p class="sm" style="margin:8px 0 0">' + esc(er.message) + '</p></div><p class="sm mut">Nada foi enviado nem cobrado. Você pode corrigir e tentar de novo, ou salvar como rascunho.</p><div class="gap">' + (semProc ? '<a class="btn" href="#/receita-autorizar">Ver como autorizar</a>' : '<a class="btn" href="#/nota">Tentar de novo</a>') + '<button class="btn out" data-act="salvarRascunhoErro">Salvar como rascunho</button></div>', "#/notas", true);
+      page(topo("Emitir nota", true) + "<h1>" + (semProc ? "Falta a autorização da NFS-e" : "A nota não foi emitida") + "</h1>" + '<div class="card" style="border-color:var(--bad)"><b>Veja o motivo</b><p class="sm" style="margin:8px 0 0">' + esc(er.message) + '</p></div><p class="sm mut">Nada foi enviado nem cobrado. Você pode corrigir e tentar de novo, ou salvar como rascunho.</p><div class="gap">' + (semProc ? '<a class="btn" href="#/ativar-notas">Ver como autorizar</a>' : '<a class="btn" href="#/nota">Tentar de novo</a>') + '<button class="btn out" data-act="salvarRascunhoErro">Salvar como rascunho</button></div>', "#/notas", true);
     });
   }
   ACT.abrirNfse = function () { if (window.__nfsePdf && F.abrirPdfB64) F.abrirPdfB64(window.__nfsePdf, "nfse.pdf"); };

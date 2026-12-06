@@ -14,7 +14,7 @@ window.FIAGeral = function (X) {
     var e = emp(), st = S(), r = [];
     r.push({ k: "cadastro", t: "Cadastro da empresa completo", ok: !!(e.cnpj && e.razao && e.atividade !== undefined), href: "#/comecar", ic: "building-2" });
     r.push({ k: "receita", t: "Receita Federal conectada", ok: !!(window.Nuvem && Nuvem.receitaAtiva && Nuvem.receitaAtiva()) && !!(st.integ && st.integ.receita !== false), href: (window.Nuvem && Nuvem.receitaAtiva && Nuvem.receitaAtiva()) ? "#/receita" : "#/receita-autorizar", ic: "landmark", aviso: "Estamos ativando" });
-    if (e.atividade === "servico" || e.atividade === undefined) r.push({ k: "nfse", t: "Emissão automática de notas ativada", ok: !!(st.nfseAuto && st.nfseAuto.autorizou), href: "#/receita-autorizar", ic: "receipt", aviso: "Autorize uma vez" });
+    if (e.atividade === "servico" || e.atividade === undefined) r.push({ k: "nfse", t: "Emissão automática de notas ativada", ok: !!(st.nfseAuto && st.nfseAuto.autorizou), href: "#/ativar-notas", ic: "receipt", aviso: "Autorize uma vez" });
     return r;
   }
   var ICONES = { extrato: "wallet", notas: "receipt", folha: "users", imposto: "calculator", pago: "badge-check", fechar: "shield-check" };
