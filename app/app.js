@@ -17,10 +17,10 @@
   function ir(h) { location.hash = h; }
 
   /* ---------- casca ---------- */
-  var NAV = [["#/", "🏠", "Início"], ["#/notas", "🧾", "Notas"], ["#/financeiro", "💰", "Dinheiro"], ["#/agenda", "📅", "Agenda"], ["#/mais", "☰", "Mais"]];
+  var NAV = [["#/", "house", "Geral"], ["#/financeiro", "wallet", "Financeiro"], ["#/notas", "receipt", "Notas"], ["#/trabalho", "briefcase", "Trabalho"], ["#/mais", "menu", "Mais"]];
   function drawNav(on, mostrar) {
     $nav.className = mostrar ? "" : "off"; document.body.classList.toggle("sem-nav", !mostrar);
-    $nav.innerHTML = NAV.map(function (n) { return '<a href="' + n[0] + '" class="' + (n[0] === on ? "on" : "") + '"><span>' + n[1] + "</span>" + n[2] + "</a>"; }).join("");
+    $nav.innerHTML = NAV.map(function (n) { return '<a href="' + n[0] + '" class="' + (n[0] === on ? "on" : "") + '"><span>' + (window.IC ? window.IC(n[1], 24) : "") + "</span>" + n[2] + "</a>"; }).join("");
   }
   function topo(titulo, voltar) {
     return '<div class="top">' + (voltar ? '<button class="back" data-act="voltar" aria-label="Voltar">←</button>' : '<img class="logo" src="icons/logo.svg" alt="FiscalizaIA">') + '<div class="sp"></div>' + (Nuvem.logado() ? '<a href="#/conta" class="chip g nuvemchip" id="nuvemchip" style="margin-right:6px;text-decoration:none">' + rotuloNuvem(Nuvem.status) + "</a>" : "") + (titulo ? '<span class="chip">' + esc(titulo) + "</span>" : "") + "</div>";
@@ -633,9 +633,10 @@
   /* ---------- início ---------- */
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () { });
   F.buscarFeriados(new Date().getFullYear()).then(function (f) { feriados = f; });
-  CTX = { F: F, S: S, ROTAS: ROTAS, ACT: ACT, esc: esc, page: page, topo: topo, wiz: wiz, campo: campo, opts: opts, toast: toast, ir: ir, save: save, rota: rota, emp: emp, fmtISO: fmtISO, hojeISO: hojeISO, baixar: baixar, redraw: function () { drawW(); }, feriados: function () { return feriados; } };
+  CTX = { F: F, S: S, ROTAS: ROTAS, ACT: ACT, esc: esc, page: page, topo: topo, wiz: wiz, campo: campo, opts: opts, toast: toast, ir: ir, save: save, rota: rota, emp: emp, fmtISO: fmtISO, hojeISO: hojeISO, baixar: baixar, redraw: function () { drawW(); }, feriados: function () { return feriados; }, lembretes: lembretes };
   FIAMod(CTX);
   FIAReceita(CTX);
+  FIAGeral(CTX);
   F.aoSalvar = Nuvem.agendar;
   (function boot() {
     var h = location.hash, hp = new URLSearchParams(h.replace(/^#\/?/, ""));

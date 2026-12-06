@@ -7,7 +7,7 @@ window.FIAReceita = function (X) {
 
   function semAcesso(titulo) {
     if (!Nuvem.logado()) { page(topo("Receita", true) + "<h1>" + titulo + "</h1><p>Para falar com a Receita você precisa de uma conta.</p><a class=\"btn\" href=\"#/entrar?m=novo\">Criar conta grátis</a>", "#/mais", true); return true; }
-    if (!Nuvem.receitaAtiva()) { page(topo("Receita", true) + "<h1>" + titulo + '</h1><div class="card lav"><b>Estamos ativando essa ligação</b><p class="sm mut" style="margin:8px 0 0">Em breve o FiscalizaIA vai gerar a guia, ler a caixa postal e conferir a situação da sua empresa direto na Receita. Enquanto isso, o app calcula o imposto e leva você ao portal oficial.</p></div><a class="btn out" href="#/imposto">Calcular o imposto do mês</a>', "#/mais", true); return true; }
+    if (!Nuvem.receitaAtiva()) { page(topo("Receita", true) + "<h1>" + titulo + '</h1><div class="card lav"><b>Estamos ativando essa ligação</b><p class="sm mut" style="margin:8px 0 0">Em breve o FiscalizaIA vai gerar a guia, ler a caixa postal e conferir a situação da sua empresa direto na Receita. Enquanto isso, o app calcula o imposto e leva você ao portal oficial.</p></div><a class="btn" href="#/receita-autorizar">Já ir autorizando no e-CAC</a><a class="btn out" href="#/imposto">Calcular o imposto do mês</a>', "#/mais", true); return true; }
     return false;
   }
   function baixarPdf(b64, nome) { var bin = atob(b64), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); var u = URL.createObjectURL(new Blob([a], { type: "application/pdf" })); var w = window.open(u, "_blank"); if (!w) { var l = document.createElement("a"); l.href = u; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); } }
@@ -32,18 +32,29 @@ window.FIAReceita = function (X) {
 
   /* ---------- como autorizar ---------- */
   ROTAS["receita-autorizar"] = function () {
-    if (semAcesso("Autorizar na Receita")) return;
-    Nuvem.receita("/v1/config").then(function (c) {
-      var passo = function (n, t, d) { return '<div class="card"><div class="kv" style="border:0;padding:0"><span style="font-weight:800;color:var(--roxo);font-size:1.4rem;flex:none;width:36px">' + n + '</span><span style="flex:1"><b>' + t + '</b><br><span class="sm mut">' + d + "</span></span></div></div>"; };
-      page(topo("Autorizar", true) + "<h1>Autorizar o FiscalizaIA na Receita</h1><p class=\"mut\">É uma procuração eletrônica. Você faz uma vez e pode cancelar quando quiser.</p>" +
-        passo(1, "Entre no e-CAC", "Acesse o e-CAC com gov.br (conta prata ou ouro) ou com o certificado digital da empresa.") +
-        passo(2, "Abra Procurações", "No menu, escolha Cadastros e depois Procuração Eletrônica. Toque em Nova Procuração.") +
-        passo(3, "Informe quem recebe a procuração", "CNPJ: <b>" + esc(F.maskCnpj(c.cnpjProcurador || "")) + "</b> (" + esc(c.nomeProcurador || "FiscalizaIA") + ").") +
-        passo(4, "Marque os serviços", "Escolha: " + (c.servicos || ["PGDAS-D e DEFIS", "Caixa Postal", "Situação Fiscal"]).map(esc).join(", ") + ".") +
-        passo(5, "Escolha a validade e confirme", "Pode ser de 1 ano. Depois, volte aqui.") +
-        '<div class="gap"><a class="btn out" target="_blank" rel="noopener" href="https://cav.receita.fazenda.gov.br/">Abrir o e-CAC</a><button class="btn" data-act="receitaConferir">Já autorizei, conferir</button></div><div class="err" id="rerr"></div>', "#/mais", true);
-    }).catch(function (e) { erroTela(e, "Autorizar na Receita"); });
+    if (!Nuvem.logado()) { page(topo("Autorizar", true) + "<h1>Conectar à Receita</h1><p>Para conectar a sua empresa você precisa de uma conta.</p><a class=\"btn\" href=\"#/entrar?m=novo\">Criar conta grátis</a>", "#/mais", true); return; }
+    var padrao = { cnpjProcurador: PROCURADOR_CNPJ, nomeProcurador: PROCURADOR_NOME, servicos: SERVICOS_PADRAO(emp().regime === "mei") };
+    var obter = Nuvem.receitaAtiva() ? Nuvem.receita("/v1/config").catch(function () { return padrao; }) : Promise.resolve(padrao);
+    obter.then(function (c) { desenharAutorizar(c, Nuvem.receitaAtiva()); });
   };
+  var PROCURADOR_CNPJ = "62147365000109", PROCURADOR_NOME = "SYNTHOR TECNOLOGIA EM INTELIGENCIA ARTIFICIAL LTDA";
+  function SERVICOS_PADRAO(mei) { return mei ? ["Caixa Postal - Mensagens", "Situação Fiscal"] : ["Declarações - PGDAS-D e DEFIS", "Caixa Postal - Mensagens", "Situação Fiscal"]; }
+  function desenharAutorizar(c, ativo) {
+    var cnpj = F.maskCnpj(c.cnpjProcurador || PROCURADOR_CNPJ);
+    var passo = function (n, t, d) { return '<div class="card"><div class="kv" style="border:0;padding:0"><span style="font-weight:800;color:var(--roxo);font-size:1.4rem;flex:none;width:36px">' + n + '</span><span style="flex:1"><b>' + t + '</b><br><span class="sm mut">' + d + "</span></span></div></div>"; };
+    var servicos = (c.servicos || SERVICOS_PADRAO(false)).map(function (x) { return '<label class="kv" style="border:0;padding:4px 0"><input type="checkbox" class="svc" style="margin-right:10px"><span>' + esc(x) + "</span></label>"; }).join("");
+    page(topo("Autorizar", true) + "<h1>Conectar à Receita</h1><p class=\"mut\">É uma procuração eletrônica no e-CAC. Você faz uma vez, leva uns 3 minutos e pode cancelar quando quiser. Você não precisa contratar nada no Serpro.</p>" +
+      '<div class="card lav"><span class="sm mut">CNPJ que vai receber a procuração</span><div style="font-size:1.35rem;font-weight:800;margin:4px 0" id="cnpjProc">' + esc(cnpj) + '</div><span class="sm mut">' + esc(c.nomeProcurador || PROCURADOR_NOME) + '</span><div class="gap" style="margin-top:12px"><button class="btn" data-act="copiarCnpjProc">Copiar o CNPJ</button></div></div>' +
+      passo(1, "Entre no e-CAC", "Acesse com a conta gov.br (prata ou ouro) ou com o certificado digital da empresa. MEI entra com o gov.br.") +
+      passo(2, "Abra Procuração Eletrônica", "No menu, escolha Cadastros e depois Procuração Eletrônica. Toque em Nova Procuração.") +
+      passo(3, "Cole o CNPJ de quem recebe", "Use o CNPJ do quadro lá em cima. Ele identifica o FiscalizaIA.") +
+      '<div class="card"><b>4. Marque os serviços</b><p class="sm mut" style="margin:4px 0 8px">Toque para conferir um por um enquanto marca no e-CAC.</p>' + servicos + "</div>" +
+      passo(5, "Confirme", "Escolha a validade (pode ser de 1 ano) e confirme. Depois volte aqui.") +
+      '<div class="gap"><a class="btn out" target="_blank" rel="noopener" href="https://cav.receita.fazenda.gov.br/">Abrir o e-CAC</a>' + (ativo ? '<button class="btn" data-act="receitaConferir">Já autorizei, conferir</button>' : '<button class="btn" data-act="autorizeiAviso">Já autorizei</button>') + '</div><div class="err" id="rerr"></div>' +
+      '<div class="card" style="margin-top:14px"><b>Seus dados</b><p class="sm mut" style="margin:6px 0 0">O FiscalizaIA só consulta a sua empresa, só para o que você pede, e registra cada consulta. A Receita não deixa ninguém fazer esse passo por você, por isso ele é seu.</p></div>', "#/mais", true);
+  }
+  ACT.copiarCnpjProc = function () { var t = PROCURADOR_CNPJ; var ok = function () { toast("CNPJ copiado"); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(F.maskCnpj(t)).then(ok, ok); else ok(); };
+  ACT.autorizeiAviso = function () { S.receitaAutorizou = Date.now(); save(); toast("Anotado. Quando a conexão ficar ativa, o app confere sozinho."); ir("#/"); };
   ACT.receitaConferir = function () { var b = document.querySelector("[data-act=receitaConferir]"); b.disabled = true; b.textContent = "Conferindo..."; Nuvem.receita("/v1/estado", {}).then(function (st) { if (st.conectado) { toast("Conectado!"); ir("#/receita"); } else { b.disabled = false; b.textContent = "Já autorizei, conferir"; $("rerr").textContent = "Ainda não achei a procuração. Pode levar alguns minutos para aparecer. Tente de novo."; } }).catch(function (e) { b.disabled = false; b.textContent = "Já autorizei, conferir"; $("rerr").textContent = e.message; }); };
 
   /* ---------- guia do imposto ---------- */
