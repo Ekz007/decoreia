@@ -20,8 +20,7 @@ var Calc = (function () {
   /* custo de um empregado para a empresa, conforme regime */
   function encargosEmpresa(sal, emp) {
     var fgts = r2(sal * 0.08), patronal = 0, nota = "";
-    if (emp && emp.regime === "mei") { patronal = r2(sal * 0.03); nota = "MEI: 3% de INSS patronal e 8% de FGTS."; }
-    else if (emp && emp.anexo === "IV") { patronal = r2(sal * 0.20); nota = "Anexo IV: INSS patronal de 20% fora do DAS, mais RAT."; }
+    if (emp && emp.anexo === "IV") { patronal = r2(sal * 0.20); nota = "Anexo IV: INSS patronal de 20% fora do DAS, mais RAT."; }
     else nota = "Simples (Anexos I, II, III ou V): o INSS patronal já está dentro do DAS.";
     return { fgts: fgts, patronal: patronal, nota: nota };
   }
@@ -104,14 +103,13 @@ var Calc = (function () {
       else if (dias <= 5) add("media", "Imposto de " + F.MESES[c.getMonth()] + " vence em " + dias + " dia(s)", "Vence em " + F.fmtData(venc) + ".", "Calcular e pagar", "#/imposto", id);
     }
     F.obrigacoes(e, hoje, feriados).forEach(function (o) { if (o.tipo !== "anual" || S.feitos[o.id]) return; var d = F.diasAte(o.data); if (d >= 0 && d <= 45) add(d <= 15 ? "alta" : "media", o.titulo + " em " + d + " dia(s)", "Prazo: " + F.fmtData(o.data) + ". " + (o.ajuda || ""), "Ver na agenda", "#/agenda", o.id); });
-    if (e.regime === "mei") { var us = F.limiteMei(hoje.getFullYear()); if (us > 81000) add("alta", "Passou do limite do MEI", "Você faturou " + F.brl(us) + " no ano. O limite é R$ 81.000. Veja com um contador a mudança para o Simples.", "Ver limite", "#/", "limite"); else if (us > 64800) add("media", "Perto do limite do MEI", "Já usou " + F.brl(us) + " dos R$ 81.000 do ano.", "Ver limite", "#/", "limite"); if (S.funcionarios.length > 1) add("alta", "MEI só pode ter 1 funcionário", "Você cadastrou " + S.funcionarios.length + ".", "Ver equipe", "#/funcionarios", "mei-func"); }
-    else { var rb = F.rbt12(hoje) || e.fat12; if (rb > 4320000) add("alta", "Perto do teto do Simples", "Faturamento de 12 meses: " + F.brl(rb) + ". O teto é R$ 4,8 milhões.", "Ver limite", "#/", "limite"); else if (rb > 3600000) add("media", "Acima do sublimite de R$ 3,6 milhões", "ICMS e ISS passam a ser pagos por fora do DAS.", "Entender", "#/ajuda", "sublimite"); }
+    { var rb = F.rbt12(hoje) || e.fat12; if (rb > 4320000) add("alta", "Perto do teto do Simples", "Faturamento de 12 meses: " + F.brl(rb) + ". O teto é R$ 4,8 milhões.", "Ver limite", "#/", "limite"); else if (rb > 3600000) add("media", "Acima do sublimite de R$ 3,6 milhões", "ICMS e ISS passam a ser pagos por fora do DAS.", "Entender", "#/ajuda", "sublimite"); }
     (S.contas || []).forEach(function (c) { if (c.pago || c.venc >= H) return; add(c.tipo === "pagar" ? "alta" : "media", (c.tipo === "pagar" ? "Conta a pagar vencida: " : "Cliente em atraso: ") + c.desc, F.brl(c.valor) + " venceu em " + F.fmtData(new Date(c.venc + "T12:00:00")) + ".", c.tipo === "pagar" ? "Pagar" : "Cobrar", "#/contas?t=" + (c.tipo === "pagar" ? "p" : "r"), "conta-" + c.id); });
     var rasc = S.notas.filter(function (n) { return n.status === "rascunho" && diasEntre(n.data, H) > 3; }); if (rasc.length) add("media", rasc.length + " nota(s) ainda em rascunho", "Emita no portal ou pelo app e marque como emitida.", "Ver notas", "#/notas", "rascunhos");
     var d60 = iso(new Date(hoje.getTime() - 60 * 86400000)), sn = entradasSemNota(S, d60); if (sn.length) add("media", sn.length + " entrada(s) no extrato sem nota", "Soma " + F.brl(sn.reduce(function (s, x) { return s + x.valor; }, 0)) + ". Toda venda precisa de nota ou de registro.", "Conferir", "#/contabil?v=sem-nota", "sem-nota");
     var ult = S.lancamentos.filter(function (l) { return l.origem === "extrato"; }).map(function (l) { return l.data; }).sort().pop();
     if (ult && F.diasAte(new Date(ult + "T12:00:00")) < -35) add("baixa", "Extrato desatualizado", "O último extrato guardado vai até " + F.fmtData(new Date(ult + "T12:00:00")) + ".", "Enviar extrato", "#/dinheiro", "extrato-velho");
-    if (cert === "nenhum" && !(S.empresa && S.empresa.regime === "mei")) add("baixa", "Certificado digital ainda não enviado", "Com ele o app passa a consultar a Receita e emitir notas.", "Enviar", "#/certificado", "cert");
+    if (cert === "nenhum" && !false) add("baixa", "Certificado digital ainda não enviado", "Com ele o app passa a consultar a Receita e emitir notas.", "Enviar", "#/certificado", "cert");
     else if (cert && cert.dias != null && cert.dias <= 30) add(cert.dias <= 0 ? "alta" : "media", cert.dias <= 0 ? "Certificado digital vencido" : "Certificado vence em " + cert.dias + " dia(s)", "Renove com a certificadora e envie o novo.", "Atualizar", "#/certificado", "cert");
     var ordem = { alta: 0, media: 1, baixa: 2 }; return out.sort(function (a, b) { return ordem[a.g] - ordem[b.g]; });
   }

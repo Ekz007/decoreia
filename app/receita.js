@@ -20,33 +20,32 @@ window.FIAReceita = function (X) {
     if (semAcesso("Receita Federal")) return;
     page(topo("Receita", true) + "<h1>Receita Federal</h1><p class=\"mut\">Conferindo a ligação...</p>", "#/mais", true);
     Nuvem.receita("/v1/estado", {}).then(function (st) {
-      cacheEstado = st; var mei = emp().regime === "mei";
+      cacheEstado = st;;
       var item = function (ic, t, s, h, on) { return '<a class="tarefa ' + (on === false ? "feito" : "") + '" href="' + h + '"><span class="e">' + ic + '</span><span class="t"><b>' + t + "</b><span>" + s + "</span></span>›</a>"; };
-      page(topo("Receita", true) + "<h1>Receita Federal</h1>" + '<div class="card ' + (st.conectado ? "" : "lav") + '"><span class="chip ' + (st.conectado ? "g" : "y") + '">' + (st.conectado ? "Conectado" : "Falta autorizar") + "</span><p class=\"sm mut\" style=\"margin:8px 0 0\">" + (st.conectado ? "O FiscalizaIA pode conferir a sua empresa e gerar as guias." : mei ? "A guia do MEI já funciona. Para ler a caixa postal e a situação fiscal, autorize no e-CAC." : "Para entregar a declaração, gerar a guia e ler a caixa postal, autorize o FiscalizaIA no e-CAC. É uma vez só.") + "</p>" + (st.conectado ? "" : '<a class="btn" style="margin-top:12px" href="#/receita-autorizar">Como autorizar</a>') + "</div>" +
-        item("💸", "Gerar a guia do imposto", mei ? "DAS-MEI do mês" : "Declaração e DAS do Simples", "#/receita-das") +
-        item("📨", "Caixa postal da Receita", "Mensagens e avisos", "#/receita-caixa", st.conectado || mei ? true : false) +
+      page(topo("Receita", true) + "<h1>Receita Federal</h1>" + '<div class="card ' + (st.conectado ? "" : "lav") + '"><span class="chip ' + (st.conectado ? "g" : "y") + '">' + (st.conectado ? "Conectado" : "Falta autorizar") + "</span><p class=\"sm mut\" style=\"margin:8px 0 0\">" + (st.conectado ? "O FiscalizaIA pode conferir a sua empresa e gerar as guias." : "Para entregar a declaração, gerar a guia e ler a caixa postal, autorize o FiscalizaIA no e-CAC. É uma vez só.") + "</p>" + (st.conectado ? "" : '<a class="btn" style="margin-top:12px" href="#/receita-autorizar">Como autorizar</a>') + "</div>" +
+        item("💸", "Gerar a guia do imposto", "Declaração e DAS do Simples", "#/receita-das") +
+        item("📨", "Caixa postal da Receita", "Mensagens e avisos", "#/receita-caixa", st.conectado ? true : false) +
         item("🩺", "Situação fiscal", "Relatório oficial da empresa", "#/receita-situacao", st.conectado) +
-        item("🗂️", "Declarações enviadas", mei ? "DASN-SIMEI" : "PGDAS-D", "#/receita-declaracoes", st.conectado || mei ? true : false), "#/mais", true);
+        item("🗂️", "Declarações enviadas", "PGDAS-D", "#/receita-declaracoes", st.conectado ? true : false), "#/mais", true);
     }).catch(function (e) { erroTela(e, "Receita Federal"); });
   };
 
   /* ---------- como autorizar ---------- */
   ROTAS["receita-autorizar"] = function () {
     if (!Nuvem.logado()) { page(topo("Autorizar", true) + "<h1>Conectar à Receita</h1><p>Para conectar a sua empresa você precisa de uma conta.</p><a class=\"btn\" href=\"#/entrar?m=novo\">Criar conta grátis</a>", "#/mais", true); return; }
-    var padrao = { cnpjProcurador: PROCURADOR_CNPJ, nomeProcurador: PROCURADOR_NOME, servicos: SERVICOS_PADRAO(emp().regime === "mei") };
+    var padrao = { cnpjProcurador: PROCURADOR_CNPJ, nomeProcurador: PROCURADOR_NOME, servicos: SERVICOS_PADRAO() };
     var obter = Nuvem.receitaAtiva() ? Nuvem.receita("/v1/config").catch(function () { return padrao; }) : Promise.resolve(padrao);
     obter.then(function (c) { desenharAutorizar(c, Nuvem.receitaAtiva()); });
   };
   var PROCURADOR_CNPJ = "62147365000109", PROCURADOR_NOME = "SYNTHOR TECNOLOGIA EM INTELIGENCIA ARTIFICIAL LTDA";
-  function SERVICOS_PADRAO(mei) { return mei ? ["Caixa Postal - Mensagens", "Situação Fiscal"] : ["Declarações - PGDAS-D e DEFIS", "Caixa Postal - Mensagens", "Situação Fiscal"]; }
+  function SERVICOS_PADRAO() { return ["Declarações - PGDAS-D e DEFIS", "Caixa Postal - Mensagens", "Situação Fiscal"]; }
   function desenharAutorizar(c, ativo) {
     var cnpj = F.maskCnpj(c.cnpjProcurador || PROCURADOR_CNPJ);
     var passo = function (n, t, d) { return '<div class="card"><div class="kv" style="border:0;padding:0"><span style="font-weight:800;color:var(--roxo);font-size:1.4rem;flex:none;width:36px">' + n + '</span><span style="flex:1"><b>' + t + '</b><br><span class="sm mut">' + d + "</span></span></div></div>"; };
     var servicos = (c.servicos || SERVICOS_PADRAO(false)).map(function (x) { return '<label class="kv" style="border:0;padding:4px 0"><input type="checkbox" class="svc" style="margin-right:10px"><span>' + esc(x) + "</span></label>"; }).join("");
     page(topo("Autorizar", true) + "<h1>Conectar à Receita</h1><p class=\"mut\">É uma procuração eletrônica no e-CAC. Você faz uma vez, leva uns 3 minutos e pode cancelar quando quiser. Você não precisa contratar nada no Serpro.</p>" +
-      (emp().regime === "mei" ? '<div class="card"><b>A guia do MEI (DAS) você gera sem autorizar nada</b><p class="sm mut" style="margin:6px 0 0">Esta autorização é só para o app ler a caixa postal e a situação fiscal da sua empresa. É opcional.</p></div>' : "") +
       '<div class="card lav"><span class="sm mut">CNPJ que vai receber a procuração</span><div style="font-size:1.35rem;font-weight:800;margin:4px 0" id="cnpjProc">' + esc(cnpj) + '</div><span class="sm mut">' + esc(c.nomeProcurador || PROCURADOR_NOME) + '</span><div class="gap" style="margin-top:12px"><button class="btn" data-act="copiarCnpjProc">Copiar o CNPJ</button></div></div>' +
-      passo(1, "Entre no e-CAC", "Acesse com a conta gov.br (prata ou ouro) ou com o certificado digital da empresa. MEI entra com o gov.br.") +
+      passo(1, "Entre no e-CAC", "Acesse com a conta gov.br (prata ou ouro) ou com o certificado digital da empresa.") +
       passo(2, "Abra Procuração Eletrônica", "No menu, escolha Cadastros e depois Procuração Eletrônica. Toque em Nova Procuração.") +
       passo(3, "Cole o CNPJ de quem recebe", "Use o CNPJ do quadro lá em cima. Ele identifica o FiscalizaIA.") +
       '<div class="card"><b>4. Marque os serviços</b><p class="sm mut" style="margin:4px 0 8px">Toque para conferir um por um enquanto marca no e-CAC.</p>' + servicos + "</div>" +
@@ -63,7 +62,7 @@ window.FIAReceita = function (X) {
   /* ---------- guia do imposto ---------- */
   ROTAS["receita-das"] = function () {
     if (semAcesso("Guia do imposto")) return;
-    var h = new Date(), mei = emp().regime === "mei", ms = [];
+    var h = new Date(), ms = [];
     for (var k = 1; k <= 6; k++) { var c = new Date(h.getFullYear(), h.getMonth() - k, 1); ms.push([c.getFullYear() + String(c.getMonth() + 1).padStart(2, "0"), F.MESES[c.getMonth()] + " de " + c.getFullYear(), "", "📅"]); }
     wiz({
       titulo: "Guia do imposto", nav: "#/mais", init: { periodo: ms[0][0] }, final: "Gerar a guia", steps: [
@@ -114,11 +113,11 @@ window.FIAReceita = function (X) {
   /* ---------- declarações enviadas ---------- */
   ROTAS["receita-declaracoes"] = function () {
     if (semAcesso("Declarações")) return;
-    var ano = new Date().getFullYear(), mei = emp().regime === "mei";
+    var ano = new Date().getFullYear();
     page(topo("Declarações", true) + "<h1>Declarações enviadas</h1><p class=\"mut\">Buscando...</p>", "#/mais", true);
     Nuvem.receita("/v1/declaracoes", { ano: ano }).then(function (r) {
       var l = r.itens || [];
-      page(topo("Declarações", true) + "<h1>Declarações de " + ano + "</h1>" + (l.length ? '<div class="card lista">' + l.map(function (i) { return '<div class="it"><div><b>' + esc(i.periodo || i.ano) + "</b><small>" + esc(i.data || "") + (i.numero ? " · nº " + esc(i.numero) : "") + "</small></div>" + (i.valor ? "<b>" + brl(i.valor) + "</b>" : "") + "</div>"; }).join("") + "</div>" : '<div class="vazio"><div class="e">🗂️</div><p>Nenhuma declaração encontrada neste ano.</p></div>') + (mei ? '<a class="btn" href="#/receita-dasn">Entregar a declaração anual (DASN-SIMEI)</a>' : '<a class="btn" href="#/receita-declarar">Entregar a declaração do mês</a>'), "#/mais", true);
+      page(topo("Declarações", true) + "<h1>Declarações de " + ano + "</h1>" + (l.length ? '<div class="card lista">' + l.map(function (i) { return '<div class="it"><div><b>' + esc(i.periodo || i.ano) + "</b><small>" + esc(i.data || "") + (i.numero ? " · nº " + esc(i.numero) : "") + "</small></div>" + (i.valor ? "<b>" + brl(i.valor) + "</b>" : "") + "</div>"; }).join("") + "</div>" : '<div class="vazio"><div class="e">🗂️</div><p>Nenhuma declaração encontrada neste ano.</p></div>') + '<a class="btn" href="#/receita-declarar">Entregar a declaração do mês</a>', "#/mais", true);
     }).catch(function (e) { erroTela(e, "Declarações"); });
   };
 
@@ -135,7 +134,6 @@ window.FIAReceita = function (X) {
   function mesesAnteriores(pa) { var a = Number(pa.slice(0, 4)), m = Number(pa.slice(4)), out = []; for (var i = 12; i >= 1; i--) { var d = new Date(a, m - 1 - i, 1); out.push(d.getFullYear() * 100 + d.getMonth() + 1); } return out; }
   ROTAS["receita-declarar"] = function (p, q) {
     if (semAcesso("Declaração do mês")) return;
-    if (emp().regime === "mei") { page(topo("Declaração", true) + '<h1>O MEI não declara todo mês</h1><p>O MEI paga o DAS mensal e entrega a declaração anual (DASN-SIMEI).</p><a class="btn" href="#/receita-dasn">Declaração anual</a>', "#/mais", true); return; }
     var h = new Date(), pa0 = q.get("p") || (function () { var c = new Date(h.getFullYear(), h.getMonth() - 1, 1); return c.getFullYear() + String(c.getMonth() + 1).padStart(2, "0"); })();
     var rec = F.receitasPorMes(), k = pa0.slice(0, 4) + "-" + pa0.slice(4);
     DEC = { pa: pa0, valor: rec[k] || 0, atividade: atividadeOpts()[0][0], anteriores: null, folhas: null };
@@ -179,26 +177,6 @@ window.FIAReceita = function (X) {
   };
   ACT.abrirRecibo = function () { var r = window.__decl; if (r && r.pdfRecibo) baixarPdf(r.pdfRecibo, "recibo.pdf"); };
   ACT.abrirMulta = function () { var r = window.__decl; if (r && r.pdfDarfMulta) baixarPdf(r.pdfDarfMulta, "guia-multa.pdf"); };
-
-  /* ---------- DASN-SIMEI (MEI) ---------- */
-  ROTAS["receita-dasn"] = function () {
-    if (semAcesso("Declaração anual do MEI")) return;
-    var ano = new Date().getFullYear() - 1, usado = F.limiteMei(ano);
-    wiz({
-      titulo: "Declaração anual", nav: "#/mais", init: { ano: String(ano), comercio: "", servico: usado ? F.fmtValor(usado) : "", emp: "0" }, final: "Entregar a declaração", steps: [
-        { titulo: "Quanto o MEI vendeu em " + ano + "?", dica: "Some o ano inteiro e separe em comércio e serviço.", render: function (d) { return X.campo("comercio", d, "Venda de mercadorias, indústria, transporte e refeições", { mask: "valor", im: "decimal", ph: "0" }) + X.campo("servico", d, "Serviços, locação e outras", { mask: "valor", im: "decimal", ph: "0" }); }, valida: function (d) { var t = F.parseValor(d.comercio) + F.parseValor(d.servico); return t > 81000 * 1.2 ? "Esse total passa do limite do MEI com tolerância. Fale com um contador antes de entregar." : null; } },
-        { titulo: "Teve funcionário em " + ano + "?", render: function (d) { return opts("emp", [["0", "Não", "", "🙂"], ["1", "Sim", "1 funcionário", "👤"]], d.emp); }, valida: function (d) { return d.emp ? null : "Escolha uma opção."; } }
-      ],
-      fim: function (d) {
-        if (!confirm("Entregar a DASN-SIMEI de " + d.ano + " à Receita agora?")) return;
-        page(topo("Declaração anual", true) + '<div class="parabens"><div class="e">📤</div><h1>Entregando...</h1></div>', "#/mais", true);
-        Nuvem.receita("/v1/dasn", { ano: Number(d.ano), receitaComercio: F.parseValor(d.comercio), receitaServico: F.parseValor(d.servico), empregado: d.emp === "1" }).then(function (r) {
-          window.__decl = r; S.feitos["dasn-" + d.ano] = true; S.feitos["dasn-" + new Date().getFullYear()] = true; save();
-          page(topo("Declaração anual", true) + '<div class="parabens"><div class="e">✅</div><h1>Declaração entregue</h1></div><div class="gap">' + (r.pdfRecibo ? '<button class="btn" data-act="abrirRecibo">Abrir o recibo (PDF)</button>' : "") + '<a class="btn out" href="#/receita">Voltar</a></div>', "#/mais", true);
-        }).catch(function (e) { erroTela(e, "Declaração anual"); });
-      }
-    });
-  };
 
   /* aviso na tela inicial quando chega mensagem nova (confere no máximo a cada 15 minutos) */
   F.novasDaReceita = function () { return cacheNovas.n; };

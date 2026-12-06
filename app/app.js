@@ -91,6 +91,7 @@
     W = nome === "comecar" || nome === "imposto" || nome === "nota" || nome === "pix" ? W : null;
     var livres = ["comecar", "bemvindo", "entrar", "nova-senha", "mais", "integracoes", "termos", "privacidade", "conta", "cobranca", "confirmar", "pago"];
     if (!emp() && livres.indexOf(nome) < 0) { ir(Nuvem.logado() || localStorage.getItem("fia.semconta") ? "#/comecar" : "#/bemvindo"); return; }
+    if (emp() && emp().regime === "mei" && nome !== "sair" && nome !== "conta") { page('<h1>O FiscalizaIA agora é só para o Simples Nacional</h1><div class="card lav"><p class="sm" style="margin:0">Sua empresa está cadastrada como MEI, que não atendemos mais. Seus dados continuam guardados. Se a sua empresa migrou para o Simples Nacional, refaça o cadastro para continuar.</p></div><button class="btn" data-act="refazerCadastro">Refazer o cadastro como Simples</button><a class="btn out" href="#/conta">Minha conta</a>'); return; }
     (ROTAS[nome] || ROTAS.inicio)(p.slice(1), new URLSearchParams(h.split("?")[1] || ""));
   }
   window.addEventListener("hashchange", rota);
@@ -106,33 +107,33 @@
         {
           titulo: "Qual é o CNPJ da sua empresa?", dica: "Eu busco os dados na Receita Federal. Você não precisa digitar o resto.",
           render: function (d) {
-            var r = d.achou ? '<div class="card lav"><b>' + esc(d.razao) + "</b><br><span class=\"mut\">" + esc(d.municipio) + " / " + esc(d.uf) + " · " + esc(d.situacao) + "</span><br><span class=\"chip " + (d.mei ? "g" : d.simples ? "" : "y") + '" style="margin-top:8px">' + (d.mei ? "É MEI" : d.simples ? "Optante pelo Simples" : "Fora do Simples") + "</span></div>" : "";
+            var r = d.achou ? '<div class="card lav"><b>' + esc(d.razao) + "</b><br><span class=\"mut\">" + esc(d.municipio) + " / " + esc(d.uf) + " · " + esc(d.situacao) + "</span><br><span class=\"chip " + (d.mei ? "r" : d.simples ? "" : "y") + '" style="margin-top:8px">' + (d.mei ? "É MEI (não atendido)" : d.simples ? "Optante pelo Simples" : "Fora do Simples") + "</span></div>" : "";
             return campo("cnpj", d, "", { mask: "cnpj", im: "numeric", ph: "00.000.000/0000-00" }) + '<div style="margin-top:12px"><button class="btn lavb" data-act="buscarCnpj" id="bb">Buscar minha empresa</button></div>' + r;
           },
-          valida: function (d) { return !F.cnpjValido(d.cnpj) ? "Esse CNPJ parece incompleto. Confira os 14 números." : null; },
+          valida: function (d) { if (d.mei) return "O FiscalizaIA atende empresas do Simples Nacional. Esse CNPJ é MEI."; return !F.cnpjValido(d.cnpj) ? "Esse CNPJ parece incompleto. Confira os 14 números." : null; },
           pular: "Digitar os dados na mão", aoPular: function (d) { d.manual = true; }
         },
         { se: function (d) { return d.manual && !d.achou; }, titulo: "Qual é o nome da empresa?", render: function (d) { return campo("razao", d, "", { ph: "Nome da empresa" }); }, valida: function (d) { return (d.razao || "").trim().length < 2 ? "Escreva o nome da empresa." : null; } },
         {
-          titulo: "Sua empresa é de qual tipo?", dica: "Se não souber, toque na que a gente achou. Dá para mudar depois.",
-          render: function (d) { return opts("regime", [["mei", "MEI", "Microempreendedor individual", "🙋"], ["simples", "Simples Nacional", "Empresa com CNPJ no Simples", "🏢"], ["hibrido", "Simples híbrido", "Simples Nacional com IBS e CBS por fora do DAS", "🧩"]], d.regime); },
+          titulo: "Como a sua empresa paga o Simples?", dica: "Se não souber, toque na que a gente achou. Dá para mudar depois.",
+          render: function (d) { return opts("regime", [["simples", "Simples Nacional", "Empresa com CNPJ no Simples", "🏢"], ["hibrido", "Simples híbrido", "Simples Nacional com IBS e CBS por fora do DAS", "🧩"]], d.regime); },
           valida: function (d) { return d.regime ? null : "Escolha uma opção."; }
         },
         {
           titulo: "O que a sua empresa faz?", dica: "Isso muda a conta do imposto.",
-          render: function (d) { return opts("atividade", [["comercio", "Vende produtos", "Loja, revenda, comércio", "🛍️"], ["industria", "Fabrica produtos", d.regime === "mei" ? "Produção própria" : "Indústria", "🏭"], ["servico", "Presta serviços", "Consultoria, beleza, reparos, aulas", "🛠️"], ["ambos", "Vende e presta serviço", "Os dois juntos", "🔁"]].filter(function (o) { return d.regime !== "mei" || o[0] !== "industria" ? true : true; }), d.atividade); },
+          render: function (d) { return opts("atividade", [["comercio", "Vende produtos", "Loja, revenda, comércio", "🛍️"], ["industria", "Fabrica produtos", "Indústria", "🏭"], ["servico", "Presta serviços", "Consultoria, beleza, reparos, aulas", "🛠️"], ["ambos", "Vende e presta serviço", "Os dois juntos", "🔁"]], d.atividade); },
           valida: function (d) { return d.atividade ? null : "Escolha uma opção."; },
           depois: function (d) { if (!d.atividade && d.sugestao) { /* pré-seleção só visual */ } }
         },
         {
-          se: function (d) { return d.regime !== "mei" && (d.atividade === "servico" || d.atividade === "ambos"); }, titulo: "Que tipo de serviço?", dica: "Cada tipo tem uma tabela de imposto.",
+          se: function (d) { return d.atividade === "servico" || d.atividade === "ambos"; }, titulo: "Que tipo de serviço?", dica: "Cada tipo tem uma tabela de imposto.",
           render: function (d) { return opts("tipoServ", [["geral", "Serviço em geral", "Consultoria, tecnologia, beleza, saúde, escritório", "💼"], ["constr", "Construção, limpeza ou vigilância", "Obras, reformas, segurança, limpeza", "🧱"]], d.tipoServ); },
           valida: function (d) { return d.tipoServ ? null : "Escolha uma opção."; }
         },
         {
           titulo: "Quanto a empresa faturou nos últimos 12 meses?", dica: d0("Pode ser aproximado. Soma de tudo que entrou de vendas."),
           render: function (d) { return campo("fat12", d, "", { mask: "valor", im: "decimal", ph: "Ex: 120000" }) + '<div class="hint" style="margin-top:8px">Se a empresa é nova, coloque 0.</div>'; },
-          valida: function (d) { var v = F.parseValor(d.fat12); if (d.fat12 === undefined || d.fat12 === "") return "Digite um valor. Se não faturou nada, coloque 0."; if (d.regime === "mei" && v > 81000 * 1.2) return "Esse valor passa do limite do MEI (R$ 81 mil por ano, com 20% de tolerância). Escolha Simples Nacional na tela anterior."; if (v > 4800000) return "O Simples Nacional vai até R$ 4,8 milhões por ano. Acima disso a empresa sai do Simples."; return null; }
+          valida: function (d) { var v = F.parseValor(d.fat12); if (d.fat12 === undefined || d.fat12 === "") return "Digite um valor. Se não faturou nada, coloque 0."; if (v > 4800000) return "O Simples Nacional vai até R$ 4,8 milhões por ano. Acima disso a empresa sai do Simples."; return null; }
         },
         {
           titulo: "Você tem funcionários?", dica: "Isso muda o FGTS e a folha.",
@@ -141,21 +142,22 @@
         }
       ],
       fim: function (d) {
-        var anexo = d.regime === "mei" ? null : d.atividade === "comercio" ? "I" : d.atividade === "industria" ? "II" : d.tipoServ === "constr" ? "IV" : "III_V";
+        var anexo = d.atividade === "comercio" ? "I" : d.atividade === "industria" ? "II" : d.tipoServ === "constr" ? "IV" : "III_V";
         var prev = emp() || {};
-        S.empresa = Object.assign({}, prev, { nome: (d.nome || "").trim(), cnpj: F.soNum(d.cnpj), razao: d.razao || prev.razao || "", fantasia: d.fantasia || "", uf: d.uf || "", municipio: d.municipio || "", cnae: d.cnae || "", cnaeDesc: d.cnaeDesc || "", cep: d.cep || "", regime: d.regime === "hibrido" ? "simples" : d.regime, hibrido: d.regime === "hibrido", atividade: d.atividade, anexo: anexo, fat12: F.parseValor(d.fat12), temFunc: d.func === "1", criado: prev.criado || Date.now() });
+        S.empresa = Object.assign({}, prev, { nome: (d.nome || "").trim(), cnpj: F.soNum(d.cnpj), razao: d.razao || prev.razao || "", fantasia: d.fantasia || "", uf: d.uf || "", municipio: d.municipio || "", cnae: d.cnae || "", cnaeDesc: d.cnaeDesc || "", cep: d.cep || "", regime: "simples", hibrido: d.regime === "hibrido", atividade: d.atividade, anexo: anexo, fat12: F.parseValor(d.fat12), temFunc: d.func === "1", criado: prev.criado || Date.now() });
         save(); toast("Tudo pronto, " + S.empresa.nome + "!"); ir("#/");
         F.buscarFeriados(new Date().getFullYear()).then(function (f) { feriados = f; });
       }
     });
     function d0(s) { return s; }
   };
+  ACT.refazerCadastro = function () { S.empresa = null; save(); ir("#/comecar"); };
   ACT.buscarCnpj = function () {
     var d = W.d; if (!F.cnpjValido(d.cnpj)) { W.msg = "Confira os 14 números do CNPJ."; document.getElementById("werr").textContent = W.msg; return; }
     var b = document.getElementById("bb"); b.textContent = "Buscando..."; b.disabled = true;
     F.buscarCnpj(d.cnpj).then(function (r) {
       Object.assign(W.d, r, { achou: true, nome: W.d.nome, cnpj: F.maskCnpj(r.cnpj) });
-      if (!W.d.regime) W.d.regime = r.mei ? "mei" : r.simples ? "simples" : "";
+      if (!W.d.regime) W.d.regime = r.simples ? "simples" : "";
       if (!W.d.atividade) W.d.atividade = r.sugestao;
       W.msg = ""; drawW();
     }).catch(function () { W.d.manual = true; W.msg = "Não consegui falar com a Receita agora. Toque em 'Digitar os dados na mão'."; drawW(); });
@@ -172,15 +174,8 @@
       '<div class="card hero"><div class="sm mut">Tudo em dia</div><div class="num" style="font-size:1.5rem;margin:6px 0 4px">O imposto de ' + F.MESES[comp.getMonth()] + ' está pago ✅</div><p class="mut" style="margin:0">Próximo passo: emitir suas notas e guardar o extrato.</p></div>';
     var ult = h.toISOString().slice(0, 7), rec = F.receitasPorMes();
     var lim = "";
-    if (e.regime === "mei") {
-      var usado = F.limiteMei(h.getFullYear()), pct = Math.min(usado / 81000 * 100, 100);
-      var alerta = usado > 97200 ? '<p class="sm" style="color:var(--bad)"><b>Passou de mais de 20% do limite.</b> Isso pode tirar você do MEI desde janeiro. Fale com um contador agora.</p>' : usado > 81000 ? '<p class="sm" style="color:var(--warn)"><b>Passou do limite de R$ 81 mil.</b> Até 20% a mais dá para pagar a diferença e continuar, mas planeje a mudança para Simples Nacional.</p>' : "";
-      if (S.funcionarios.length > 1) alerta += '<p class="sm" style="color:var(--warn)"><b>O MEI só pode ter 1 funcionário.</b> Com mais de um, a empresa precisa sair do MEI.</p>';
-      lim = '<div class="card"><b>Limite do MEI em ' + h.getFullYear() + '</b><div class="bar"><i class="' + (pct > 90 ? "b" : pct > 70 ? "w" : "") + '" style="width:' + pct + '%"></i></div><div class="sm mut">' + F.brl(usado) + " de R$ 81.000" + (pct > 90 && usado <= 81000 ? " · Cuidado: perto do limite" : "") + "</div>" + alerta + "</div>";
-    } else {
       var rb = F.rbt12(h) || e.fat12, p2 = Math.min(rb / 4800000 * 100, 100);
       lim = '<div class="card"><b>Limite do Simples Nacional</b><div class="bar"><i class="' + (p2 > 90 ? "b" : p2 > 75 ? "w" : "") + '" style="width:' + p2 + '%"></i></div><div class="sm mut">' + F.brl(rb) + " dos últimos 12 meses, de R$ 4.800.000" + (rb > 3600000 ? " · Acima de R$ 3,6 mi o ICMS e o ISS saem do DAS" : "") + "</div></div>";
-    }
     var tem = function (id) { return !!S.feitos[id]; };
     var tarefas = [
       ["🧾", "Emitir uma nota", "Em 4 passos simples", "#/nota", false],
@@ -188,7 +183,7 @@
       ["📲", "Cobrar um cliente com Pix", "Gera o QR Code na hora", "#/pix", false],
       ["👥", "Cadastrar cliente ou fornecedor", "Busca pelo CNPJ", "#/cadastros", false]
     ];
-    page(topo(e.regime === "mei" ? "MEI" : e.hibrido ? "Simples híbrido" : "Simples") + "<h1>" + saud + ", " + esc(e.nome) + "!</h1><p class=\"mut\">" + esc(e.razao || "Sua empresa") + " · " + mes + "</p>" + hero + lim +
+    page(topo(e.hibrido ? "Simples híbrido" : "Simples") + "<h1>" + saud + ", " + esc(e.nome) + "!</h1><p class=\"mut\">" + esc(e.razao || "Sua empresa") + " · " + mes + "</p>" + hero + lim +
       homeExtra() + "<h2>O que você quer fazer?</h2>" + tarefas.map(function (t) { return '<a class="tarefa" href="' + t[3] + '"><span class="e">' + t[0] + '</span><span class="t"><b>' + t[1] + "</b><span>" + t[2] + "</span></span>›</a>"; }).join("") +
       (e.hibrido ? '<div class="card lav"><b>Simples híbrido</b><p class="sm mut" style="margin:6px 0 0">A partir de 2027 o IBS e a CBS passam a ser pagos por fora do DAS, por semestre. Quando as regras forem finais, o app calcula e avisa você.</p></div>' : "") +
       '<div class="card lav"><b>Ficou com dúvida?</b><p class="sm mut" style="margin:6px 0 12px">Pergunte em português normal.</p><a class="btn out" href="#/ajuda">Falar com a ajuda</a></div>', "#/");
@@ -219,12 +214,12 @@
           render: function (d) {
             var c = d.comp.split("-"), k = c[0] + "-" + String(+c[1] + 1).padStart(2, "0"), dasNotas = F.receitasPorMes()[k] || 0;
             if (d.fat === undefined && dasNotas > 0) d.fat = F.fmtValor(dasNotas);
-            return campo("fat", d, "", { mask: "valor", im: "decimal", ph: "Ex: 350 ou 350,50" }) + (dasNotas > 0 ? '<div class="hint" style="margin-top:8px">Já somei as ' + "notas que você emitiu aqui: " + F.brl(dasNotas) + ". Confira se falta alguma venda.</div>" : '<div class="hint" style="margin-top:8px">Não vendeu nada? Coloque 0. O imposto do MEI é fixo.</div>');
+            return campo("fat", d, "", { mask: "valor", im: "decimal", ph: "Ex: 350 ou 350,50" }) + (dasNotas > 0 ? '<div class="hint" style="margin-top:8px">Já somei as ' + "notas que você emitiu aqui: " + F.brl(dasNotas) + ". Confira se falta alguma venda.</div>" : '<div class="hint" style="margin-top:8px">Não vendeu nada? Coloque 0.</div>');
           },
           valida: function (d) { return d.fat === undefined || d.fat === "" ? "Digite um valor. Se não vendeu, coloque 0." : null; }
         },
         {
-          se: function (d) { return e.regime !== "mei" && e.anexo === "III_V"; }, titulo: "Quanto pagou de salários nos últimos 12 meses?", dica: "Some salários, pró-labore e encargos. Isso decide qual tabela vale (Fator R).",
+          se: function (d) { return e.anexo === "III_V"; }, titulo: "Quanto pagou de salários nos últimos 12 meses?", dica: "Some salários, pró-labore e encargos. Isso decide qual tabela vale (Fator R).",
           render: function (d) { return campo("folha", d, "", { mask: "valor", im: "decimal", ph: "Ex: 350 ou 350,50" }); },
           valida: function (d) { return d.folha === undefined || d.folha === "" ? "Digite um valor. Se não pagou, coloque 0." : null; }
         },
@@ -233,32 +228,27 @@
           render: function (d) {
             var c = d.comp.split("-").map(Number), fat = F.parseValor(d.fat), r, linhas = "";
             var venc = F.vencimentoDas(c[0], c[1], feriados);
-            if (e.regime === "mei") {
-              var m = F.dasMei(e.atividade === "servico" ? "servico" : e.atividade === "ambos" ? "ambos" : "comercio"); r = { valor: m.total };
-              linhas = '<div class="kv"><span>Parte da aposentadoria (INSS)</span><b>' + F.brl(m.inss) + '</b></div><div class="kv"><span>' + m.rotulo + '</span><b>' + F.brl(m.imposto) + '</b></div><div class="kv"><span>Faturou no mês</span><b>' + F.brl(fat) + "</b></div>";
-            } else {
               var rb = F.rbt12(new Date(c[0], c[1] + 1, 1)) || e.fat12, res = F.calcSimples(e, fat, rb, F.parseValor(d.folha)); r = res;
               linhas = '<div class="kv"><span>Faturou no mês</span><b>' + F.brl(fat) + '</b></div><div class="kv"><span>Faturamento de 12 meses</span><b>' + F.brl(res.rbt12) + '</b></div><div class="kv"><span>Tabela (anexo)</span><b>' + res.anexo + (res.fatorR != null ? " (Fator R " + (res.fatorR * 100).toFixed(1).replace(".", ",") + "%)" : "") + '</b></div><div class="kv"><span>Alíquota que vale para você</span><b>' + res.aliqEfetiva.toFixed(2).replace(".", ",") + "%</b></div>" + (res.acimaSublimite ? '<p class="sm" style="color:var(--warn)">Acima de R$ 3,6 milhões o ICMS e o ISS são pagos por fora do DAS.</p>' : "");
-            }
             d.resultado = r.valor; d.venc = F.fmtData(venc);
-            return '<div class="card hero c"><div class="sm mut">Valor do imposto (' + (e.regime === "mei" ? "DAS-MEI" : "DAS") + ')</div><div class="num" style="font-size:2.6rem;margin:6px 0">' + F.brl(r.valor) + '</div><div class="mut">Vence em ' + F.fmtData(venc) + '</div></div><div class="card">' + linhas + '</div><p class="sm mut">Esse é um cálculo de apoio. Na hora de pagar, o valor da guia oficial da Receita é o que vale.</p>';
+            return '<div class="card hero c"><div class="sm mut">Valor do imposto (' + "DAS" + ')</div><div class="num" style="font-size:2.6rem;margin:6px 0">' + F.brl(r.valor) + '</div><div class="mut">Vence em ' + F.fmtData(venc) + '</div></div><div class="card">' + linhas + '</div><p class="sm mut">Esse é um cálculo de apoio. Na hora de pagar, o valor da guia oficial da Receita é o que vale.</p>';
           },
           valida: function () { return null; }
         },
         {
           titulo: "Como pagar, passo a passo", botao: "Já paguei",
           render: function (d) {
-            var link = e.regime === "mei" ? "https://www8.receita.fazenda.gov.br/simplesnacional/aplicacoes/atspo/pgmei.app/identificacao" : "https://www8.receita.fazenda.gov.br/simplesnacional/aplicacoes/atspo/pgdasd2018.app/";
+            var link = "https://www8.receita.fazenda.gov.br/simplesnacional/aplicacoes/atspo/pgdasd2018.app/";
             var v = (d.resultado || 0).toFixed(2).replace(".", ",");
             return '<div class="card"><b>1. Copie o valor</b><p class="mut sm">Você vai conferir esse número na guia.</p><button class="btn out" data-act="copiar" data-txt="' + v + '" data-msg="Valor copiado">Copiar ' + F.brl(d.resultado) + '</button></div>' +
-              '<div class="card"><b>2. Abra o site da Receita</b><p class="mut sm">' + (e.regime === "mei" ? "Digite seu CNPJ e escolha o mês. A guia sai pronta." : "Entre com o código de acesso ou gov.br, escolha o mês e gere a guia.") + '</p><a class="btn out" target="_blank" rel="noopener" href="' + link + '">Abrir o site oficial</a></div>' +
+              '<div class="card"><b>2. Abra o site da Receita</b><p class="mut sm">' + "Entre com o código de acesso ou gov.br, escolha o mês e gere a guia." + '</p><a class="btn out" target="_blank" rel="noopener" href="' + link + '">Abrir o site oficial</a></div>' +
               '<div class="card"><b>3. Pague com Pix ou no app do banco</b><p class="mut sm">A guia tem código de barras e QR Code.</p></div>' +
               '<div class="card lav"><b>Quer um lembrete?</b><p class="mut sm">Coloca no calendário do celular com aviso 2 dias antes.</p><button class="btn out" data-act="ics" data-arg="' + d.comp + '">Adicionar ao calendário</button></div>';
           },
           valida: function () { return null; }
         }
       ],
-      fim: function (d) { var id = "das-" + d.comp.split("-")[0] + "-" + (+d.comp.split("-")[1] + 1); S.guias[id] = { pago: true, valor: d.resultado, quando: Date.now() }; S.feitos[id] = true; save(); sucesso("Imposto pago!", "Você está em dia com o " + (emp().regime === "mei" ? "DAS-MEI" : "DAS") + " de " + F.MESES[+d.comp.split("-")[1]] + ".", "#/", "Voltar ao início"); }
+      fim: function (d) { var id = "das-" + d.comp.split("-")[0] + "-" + (+d.comp.split("-")[1] + 1); S.guias[id] = { pago: true, valor: d.resultado, quando: Date.now() }; S.feitos[id] = true; save(); sucesso("Imposto pago!", "Você está em dia com o " + "DAS" + " de " + F.MESES[+d.comp.split("-")[1]] + ".", "#/", "Voltar ao início"); }
     });
   };
   ACT.ics = function (arg) { var c = arg.split("-").map(Number), v = F.vencimentoDas(c[0], c[1], feriados); baixar("imposto-" + F.MESES[c[1]] + ".ics", F.icsEvento("Pagar o imposto (DAS) de " + F.MESES[c[1]], v, "Gere a guia no site da Receita e pague."), "text/calendar"); toast("Arquivo do calendário baixado"); };
@@ -278,19 +268,11 @@
     page(topo("Nota " + n.numero, true) + "<h1>" + F.brl(n.valor) + '</h1><div class="card"><div class="kv"><span>Cliente</span><b>' + esc(n.clienteNome) + '</b></div><div class="kv"><span>O que foi</span><b>' + esc(n.descricao) + '</b></div><div class="kv"><span>Data</span><b>' + fmtISO(n.data) + '</b></div>' + (n.ncm ? '<div class="kv"><span>NCM</span><b>' + esc(n.ncm) + "</b></div>" : "") + (n.numOficial ? '<div class="kv"><span>Número oficial</span><b>' + esc(n.numOficial) + "</b></div>" : "") + '<div class="kv"><span>Situação</span><b>' + (n.status === "emitida" ? "Emitida" : n.status === "cancelada" ? "Cancelada" : "Rascunho") + "</b></div></div>" +
       '<div class="gap"><button class="btn out" data-act="duplicarNota" data-arg="' + n.id + '">Duplicar esta nota</button></div>' + '<div class="gap">' + (n.status === "rascunho" && n.tipo === "servico" ? portalCard(n) : "") + (n.status === "rascunho" ? '<div class="card lav"><b>' + "Já emitiu no portal do governo?" + '</b><p class="sm mut">Digite o número oficial para marcar como emitida.</p><input id="numof" placeholder="Número da nota" inputmode="numeric"><button class="btn" style="margin-top:10px" data-act="marcarEmitida" data-arg="' + n.id + '">Marcar como emitida</button></div>' : "") + (n.clienteFone ? '<a class="btn out" target="_blank" rel="noopener" href="' + F.waLink(n.clienteFone, txt) + '">Avisar no WhatsApp</a>' : "") + '<a class="btn out" href="#/pix">Cobrar com Pix</a>' + (n.chave && Nuvem.nfseAtiva() ? '<button class="btn" data-act="verNfse" data-arg="' + n.chave + '">Abrir a nota oficial (PDF)</button>' : "") + (n.chave && n.status !== "cancelada" && Nuvem.nfseAtiva() ? '<div class="card"><b>Cancelar na Receita</b><p class="sm mut">Só para erro na emissão ou serviço não prestado. Explique o motivo (mínimo 15 letras).</p><input id="motivoNfse" placeholder="Ex: valor digitado errado"><div class="err" id="e_motivo"></div><button class="btn out" style="color:var(--bad);margin-top:10px" data-act="cancelarNfse" data-arg="' + n.id + '">Cancelar a nota</button></div>' : (n.status !== "cancelada" ? '<button class="btn out" style="color:var(--bad)" data-act="cancelarNota" data-arg="' + n.id + '">Cancelar esta nota</button>' : "")) + "</div>", "#/notas", true);
   };
-  /* MEI: quando a nota é obrigatória (regra geral: venda ou serviço para empresa; para pessoa física só se o cliente pedir) */
-  function avisoMei(d, cli) {
-    if (!emp() || emp().regime !== "mei") return "";
-    var c = d.clienteId === "consumidor" ? null : S.clientes.filter(function (x) { return x.id === d.clienteId; })[0];
-    var pj = c && F.soNum(c.doc || "").length === 14;
-    if (pj) return '<div class="card lav sm"><b>Nota obrigatória</b><p class="mut" style="margin:4px 0 0">Você está vendendo para uma empresa (CNPJ). O MEI precisa emitir a nota fiscal nesse caso.</p></div>';
-    return '<div class="card sm"><b>Para pessoa física, a nota é opcional</b><p class="mut" style="margin:4px 0 0">O MEI só precisa emitir se o cliente pedir. Se pedir, emita. Confira se o seu município ou estado tem regra própria.</p></div>';
-  }
-  /* Emissão pelo portal do governo (NFS-e Nacional): o MEI entra com gov.br, sem certificado. O app deixa os dados prontos para copiar. */
+  /* Emissão pelo portal do governo (NFS-e Nacional): a empresa entra com gov.br ou certificado. O app deixa os dados prontos para copiar. */
   function portalCard(n) {
     var cli = S.clientes.filter(function (c) { return c.id === n.clienteId; })[0];
     var linha = function (rot, id) { return '<div class="kv"><span>' + rot + '</span><button class="btn out" style="padding:4px 10px" data-act="copiarNota" data-arg="' + n.id + ':' + id + '">Copiar</button></div>'; };
-    return '<div class="card lav" id="portalNota"><b>Emitir no portal do governo' + (emp().regime === "mei" ? " (sem certificado)" : "") + '</b><p class="sm mut" style="margin:6px 0 10px">' + (emp().regime === "mei" ? 'Entre com a sua conta gov.br, escolha "Nova NFS-e" e cole os dados abaixo.' : 'Entre com a conta gov.br da empresa ou com o certificado digital, escolha "Nova NFS-e" e cole os dados abaixo.') + '</p>' + (cli && cli.doc ? linha("CPF/CNPJ do cliente", "doc") : "") + linha("Descrição do serviço", "desc") + linha("Valor", "valor") + '<a class="btn" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.nfse.gov.br/EmissorNacional/Login">Abrir o Emissor Nacional</a></div>';
+    return '<div class="card lav" id="portalNota"><b>Emitir no portal do governo' + '</b><p class="sm mut" style="margin:6px 0 10px">' + 'Entre com a conta gov.br da empresa ou com o certificado digital, escolha "Nova NFS-e" e cole os dados abaixo.' + '</p>' + (cli && cli.doc ? linha("CPF/CNPJ do cliente", "doc") : "") + linha("Descrição do serviço", "desc") + linha("Valor", "valor") + '<a class="btn" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.nfse.gov.br/EmissorNacional/Login">Abrir o Emissor Nacional</a></div>';
   }
   ACT.copiarNota = function (arg) {
     var p = String(arg).split(":"), n = S.notas.filter(function (x) { return x.id === p[0]; })[0]; if (!n) return;
@@ -334,8 +316,8 @@
           titulo: "Confira tudo antes de salvar", botao: function (d) { return d.tipo === "servico" && Nuvem.logado() && Nuvem.nfseAtiva() ? "Emitir a nota na Receita" : "Está certo, salvar"; }, pular: function (d) { return d.tipo === "servico" && Nuvem.logado() && Nuvem.nfseAtiva() ? "Salvar só como rascunho" : ""; }, aoPular: function (d) { d.rascunho = true; },
           render: function (d) {
             var v = F.parseValor(d.valor), cli = d.clienteId === "consumidor" ? "Consumidor sem identificação" : (S.clientes.filter(function (c) { return c.id === d.clienteId; })[0] || {}).nome;
-            var imp = e.regime === "mei" ? "Sem imposto extra: o MEI paga o valor fixo do DAS." : "Imposto estimado nessa venda: " + F.brl(F.calcSimples(e, v, F.rbt12(new Date()) || e.fat12, 0).valor);
-            return '<div class="card"><div class="kv"><span>Cliente</span><b>' + esc(cli) + '</b></div><div class="kv"><span>' + (d.tipo === "produto" ? "Produto" : "Serviço") + "</span><b>" + esc(d.descricao) + '</b></div>' + (d.ncm ? '<div class="kv"><span>NCM</span><b>' + esc(d.ncm) + "</b></div>" : "") + '<div class="kv"><span>Data</span><b>' + fmtISO(d.data) + '</b></div><div class="kv"><span>Valor</span><b>' + F.brl(v) + '</b></div></div><p class="sm mut">' + imp + '</p>' + avisoMei(d, cli) + '<div class="card lav sm">' + (S.integ.nfse.provedor && S.integ.nfse.token ? "Emissão ligada: " + esc(S.integ.nfse.provedor) + "." : "A nota fica salva aqui e já conta no seu faturamento. Para serviço, no passo seguinte deixamos os dados prontos para emitir no portal do governo.") + "</div>";
+            var imp = "Imposto estimado nessa venda: " + F.brl(F.calcSimples(e, v, F.rbt12(new Date()) || e.fat12, 0).valor);
+            return '<div class="card"><div class="kv"><span>Cliente</span><b>' + esc(cli) + '</b></div><div class="kv"><span>' + (d.tipo === "produto" ? "Produto" : "Serviço") + "</span><b>" + esc(d.descricao) + '</b></div>' + (d.ncm ? '<div class="kv"><span>NCM</span><b>' + esc(d.ncm) + "</b></div>" : "") + '<div class="kv"><span>Data</span><b>' + fmtISO(d.data) + '</b></div><div class="kv"><span>Valor</span><b>' + F.brl(v) + '</b></div></div><p class="sm mut">' + imp + '</p>' + '<div class="card lav sm">' + (S.integ.nfse.provedor && S.integ.nfse.token ? "Emissão ligada: " + esc(S.integ.nfse.provedor) + "." : "A nota fica salva aqui e já conta no seu faturamento. Para serviço, no passo seguinte deixamos os dados prontos para emitir no portal do governo.") + "</div>";
           },
           valida: function () { return null; }
         }
@@ -354,7 +336,7 @@
     var v = F.parseValor(d.valor), e = emp(), teste = Nuvem.nfseTeste();
     page(topo("Emitir nota", true) + '<div class="parabens"><div class="e">📤</div><h1>Emitindo a nota...</h1><p class="mut">A Receita confere e autoriza. Pode levar até 30 segundos. Não feche o app.</p></div>', "#/notas", true);
     var corpo = { tomador: cli && cli.doc ? { doc: cli.doc, nome: cli.nome } : null, cTribNac: F.soNum(d.cTribNac), descricao: d.descricao.trim(), valor: v };
-    if (e.regime !== "mei") corpo.pTotTribSN = Math.max(0.01, F.calcSimples(e, v, F.rbt12(new Date()) || e.fat12, 0).aliqEfetiva);
+    corpo.pTotTribSN = Math.max(0.01, F.calcSimples(e, v, F.rbt12(new Date()) || e.fat12, 0).aliqEfetiva);
     /* quem tem certificado próprio emite com ele; quem não tem emite por procuração (a SYNTHOR assina em nome da empresa) */
     Nuvem.certificado().catch(function () { return null; }).then(function (c) {
       var proprio = !!c && new Date(c.valido_ate) > new Date() && F.soNum(c.cnpj) === F.soNum(e.cnpj);
@@ -508,7 +490,7 @@
       '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="instalar">Instalar no celular</button></div><p class="sm mut c" style="margin-top:18px">FiscalizaIA · seus dados ficam só neste aparelho</p>', "#/mais");
   };
   ROTAS.perfil = function () {
-    var e = emp(); page(topo("Empresa", true) + "<h1>Minha empresa</h1>" + '<div class="card"><div class="kv"><span>Nome</span><b>' + esc(e.razao || "-") + '</b></div><div class="kv"><span>CNPJ</span><b>' + F.maskCnpj(e.cnpj) + '</b></div><div class="kv"><span>Tipo</span><b>' + (e.regime === "mei" ? "MEI" : e.hibrido ? "Simples híbrido" : "Simples Nacional") + '</b></div><div class="kv"><span>Atividade</span><b>' + ({ comercio: "Comércio", industria: "Indústria", servico: "Serviços", ambos: "Vende e presta serviço" }[e.atividade] || "-") + '</b></div><div class="kv"><span>Cidade</span><b>' + esc((e.municipio || "-") + "/" + (e.uf || "")) + "</b></div></div>" +
+    var e = emp(); page(topo("Empresa", true) + "<h1>Minha empresa</h1>" + '<div class="card"><div class="kv"><span>Nome</span><b>' + esc(e.razao || "-") + '</b></div><div class="kv"><span>CNPJ</span><b>' + F.maskCnpj(e.cnpj) + '</b></div><div class="kv"><span>Tipo</span><b>' + (e.hibrido ? "Simples híbrido" : "Simples Nacional") + '</b></div><div class="kv"><span>Atividade</span><b>' + ({ comercio: "Comércio", industria: "Indústria", servico: "Serviços", ambos: "Vende e presta serviço" }[e.atividade] || "-") + '</b></div><div class="kv"><span>Cidade</span><b>' + esc((e.municipio || "-") + "/" + (e.uf || "")) + "</b></div></div>" +
       '<div class="gap"><a class="btn out" href="#/comecar">Corrigir meus dados</a><button class="btn out" data-act="exportar">Baixar uma cópia dos meus dados</button><label class="btn out" style="cursor:pointer">Restaurar uma cópia<input type="file" id="rest" accept=".json" hidden></label><button class="btn out" data-act="apagar" style="color:var(--bad)">Apagar tudo deste aparelho</button></div>', "#/mais", true);
     var r = document.getElementById("rest"); if (r) r.addEventListener("change", function () { var f = r.files[0]; if (!f) return; var fr = new FileReader(); fr.onload = function () { try { var o = JSON.parse(fr.result); if (!o || typeof o !== "object") throw 0; localStorage.setItem("fia.v1", JSON.stringify(o)); S = F.carregar(); toast("Dados restaurados"); ir("#/"); setTimeout(function () { location.reload(); }, 300); } catch (x) { toast("Arquivo inválido"); } }; fr.readAsText(f); });
   };
@@ -519,7 +501,7 @@
   ROTAS.funcionarios = function () {
     var l = S.funcionarios, tot = l.reduce(function (s, f) { return s + f.salario; }, 0);
     page(topo("Equipe", true) + "<h1>Funcionários</h1>" + (l.length ? '<div class="card"><div class="sm mut">Folha por mês (salários)</div><div class="num">' + F.brl(tot) + '</div><div class="sm mut">FGTS estimado: ' + F.brl(tot * 0.08) + " · Férias e 13º guardados: " + F.brl(tot * 0.1944) + "</div></div>" : "") + '<a class="btn" href="#/funcionario">Cadastrar funcionário</a>' +
-      (l.length ? '<div class="card lista" style="margin-top:14px">' + l.map(function (f) { return '<div class="it"><div><b>' + esc(f.nome) + "</b><small>" + esc(f.cargo) + " · desde " + fmtISO(f.admissao) + '</small></div><span><b>' + F.brl(f.salario) + '</b> <button class="back" style="width:34px;height:34px;font-size:.8rem" data-act="apagarFunc" data-arg="' + f.id + '" aria-label="Apagar">✕</button></span></div>'; }).join("") + '</div><p class="sm mut">Valores de apoio. O MEI pode ter 1 funcionário que ganhe até 1 salário mínimo ou o piso da categoria.</p>' : '<div class="vazio"><div class="e">🧑‍💼</div><p>Ninguém cadastrado.</p></div>'), "#/mais", true);
+      (l.length ? '<div class="card lista" style="margin-top:14px">' + l.map(function (f) { return '<div class="it"><div><b>' + esc(f.nome) + "</b><small>" + esc(f.cargo) + " · desde " + fmtISO(f.admissao) + '</small></div><span><b>' + F.brl(f.salario) + '</b> <button class="back" style="width:34px;height:34px;font-size:.8rem" data-act="apagarFunc" data-arg="' + f.id + '" aria-label="Apagar">✕</button></span></div>'; }).join("") + '</div><p class="sm mut">Valores de apoio.</p>' : '<div class="vazio"><div class="e">🧑‍💼</div><p>Ninguém cadastrado.</p></div>'), "#/mais", true);
   };
   ACT.apagarFunc = function (id) { if (!confirm("Apagar esse funcionário?")) return; S.funcionarios = S.funcionarios.filter(function (x) { return x.id !== id; }); save(); rota(); };
   ROTAS.funcionario = function () {
@@ -547,7 +529,7 @@
       card("🏦", "Extrato do banco", "Você envia o arquivo OFX ou CSV. O app não conecta direto no banco.", on(true), '<a class="btn sm out" style="margin-top:8px" href="#/dinheiro">Enviar extrato</a>') +
       card("🧾", "Emissão de nota fiscal", "Ligue um emissor para a nota ir direto à prefeitura ou à Sefaz. Em breve a conexão automática com os emissores.", on(!!(I.nfse.provedor && I.nfse.token)), '<select id="prov" style="margin-top:8px"><option value="">Escolha o emissor</option><option>Nuvem Fiscal</option><option>Focus NFe</option><option>Enotas</option></select><input id="tok" style="margin-top:8px" placeholder="Chave de acesso do emissor" value="' + esc(I.nfse.token) + '"><button class="btn sm" style="margin-top:8px" data-act="salvarNfse">Salvar</button><p class="sm mut">A chave fica só neste aparelho.</p>') +
       card("🤖", "Assistente com IA", "Se você tiver um endereço de assistente, ele responde na tela de Ajuda.", on(!!I.ia.url), '<input id="iaurl" style="margin-top:8px" placeholder="https://..." value="' + esc(I.ia.url) + '"><button class="btn sm" style="margin-top:8px" data-act="salvarIa">Salvar</button>') +
-      card("🏢", "Portais oficiais", "Atalhos para o PGMEI, PGDAS-D, DASN-SIMEI e DEFIS.", on(true), '<a class="btn sm out" style="margin-top:8px;margin-right:6px" target="_blank" rel="noopener" href="https://www8.receita.fazenda.gov.br/simplesnacional/aplicacoes/atspo/pgmei.app/identificacao">PGMEI</a><a class="btn sm out" style="margin-top:8px" target="_blank" rel="noopener" href="https://www8.receita.fazenda.gov.br/simplesnacional/aplicacoes/atspo/pgdasd2018.app/">PGDAS-D</a>'), "#/mais", true);
+      card("🏢", "Portais oficiais", "Atalhos para o PGDAS-D e a DEFIS.", on(true), '<a class="btn sm out" style="margin-top:8px" target="_blank" rel="noopener" href="https://www8.receita.fazenda.gov.br/simplesnacional/aplicacoes/atspo/pgdasd2018.app/">PGDAS-D</a>'), "#/mais", true);
     var p = document.getElementById("prov"); if (p) p.value = I.nfse.provedor;
   };
   ACT.lembrar = function () {
@@ -560,18 +542,17 @@
 
   /* ============ AJUDA ============ */
   var FAQ = [
-    [/limite|81|estourar|passar/, "O MEI pode faturar até R$ 81 mil por ano. Se passar até 20%, paga um imposto extra e continua. Acima disso, sai do MEI e vai para o Simples Nacional. O app mostra quanto você já usou na tela inicial."],
-    [/das|imposto.*mei|mensal/, "O DAS-MEI é pago todo mês, até o dia 20. O valor é fixo: 5% do salário mínimo (INSS) mais R$ 1 de ICMS, R$ 5 de ISS ou os dois. Toque em Imposto do mês na tela inicial."],
-    [/dasn|declara.*anual|anual/, "A declaração anual do MEI (DASN-SIMEI) vai até 31 de maio. Você informa quanto faturou no ano passado. Fica em Agenda."],
+    [/limite|81|estourar|passar/, "O Simples Nacional vai até R$ 4,8 milhões por ano. Acima de R$ 3,6 milhões o ICMS e o ISS saem do DAS. O app mostra quanto você já usou na tela inicial."],
+    [/das|imposto|mensal/, "O DAS é pago todo mês, até o dia 20. O valor vem do faturamento dos últimos 12 meses e da tabela (anexo) da sua atividade. Toque em Imposto do mês na tela inicial."],
     [/defis/, "A DEFIS é a declaração anual do Simples Nacional, até 31 de março. Fica na Agenda."],
     [/fator r|anexo/, "O Fator R é a folha de salários dos últimos 12 meses dividida pelo faturamento. Se for 28% ou mais, o serviço paga pela tabela do Anexo III (mais barata). Abaixo disso, vale o Anexo V. O app faz essa conta no passo do imposto."],
     [/nota|nfs|nf-e|emitir/, "Toque em Emitir uma nota, escolha o cliente, descreva a venda e o valor. Nesta versão ela fica salva como rascunho. A emissão direto na prefeitura entra quando você ligar um emissor em Integrações."],
     [/pix|cobrar|cobran/, "Toque em Cobrar um cliente com Pix. Você digita o valor e eu gero o QR Code e o código para copiar e colar."],
     [/extrato|banco|ofx/, "No app do seu banco procure Exportar extrato e escolha OFX. Depois toque em Enviar o extrato do banco, na tela Dinheiro. O app separa entradas e saídas sozinho."],
     [/ncm|cest/, "O NCM é o código do produto, com 8 números. Fica na nota de compra do fornecedor. Se não souber, deixe em branco e peça ao contador."],
-    [/desenquadr|sair do mei/, "Desenquadrar é sair do MEI. Acontece se passar muito do limite, contratar mais de um funcionário ou abrir outra atividade não permitida. O app avisa quando você chega perto do limite."],
+    [/desenquadr|sair do simples/, "Desenquadrar é sair do Simples Nacional. Acontece se passar de R$ 4,8 milhões por ano ou perder um requisito de enquadramento. O app avisa quando você chega perto do limite."],
     [/h[ií]brido|ibs|cbs|2027/, "A partir de 2027 o Simples híbrido paga o IBS e a CBS por fora do DAS, por semestre, para quem vende a empresas e quer repassar crédito. As regras ainda estão sendo finalizadas. Quando saírem, o app calcula para você."],
-    [/lucro presumido|lucro real/, "Esse app é para MEI e Simples Nacional. Lucro Presumido e Lucro Real ficam fora por enquanto."]
+    [/lucro presumido|lucro real/, "Esse app é para empresas do Simples Nacional. Lucro Presumido e Lucro Real ficam fora por enquanto."]
   ];
   ROTAS.ajuda = function () {
     var h = (S.__chat = S.__chat || [{ q: "ia", t: "Oi! Pode me perguntar qualquer coisa sobre imposto, nota ou prazo. Escreva do seu jeito." }]);
@@ -584,14 +565,14 @@
     FAQ.forEach(function (f) { if (!resp && f[0].test(n)) resp = f[1]; });
     var fim = function (t) { S.__chat.push({ q: "ia", t: t }); ROTAS.ajuda(); };
     if (S.integ.ia.url) { fetch(S.integ.ia.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pergunta: q, regime: emp().regime, atividade: emp().atividade }) }).then(function (r) { return r.json(); }).then(function (j) { fim(j.resposta || resp || "Não achei uma resposta."); }).catch(function () { fim(resp || "Não tenho essa resposta agora. Tente com outras palavras."); }); }
-    else fim(resp || "Ainda não sei responder isso. Tente com outras palavras, como imposto, nota, limite do MEI, Fator R, extrato ou Pix.");
+    else fim(resp || "Ainda não sei responder isso. Tente com outras palavras, como imposto, nota, limite do Simples, Fator R, extrato ou Pix.");
   };
 
 
   /* ============ CONTA (cadastro, entrada, recuperação) ============ */
   var RECUP = null; // token do link de recuperação
   ROTAS.bemvindo = function () {
-    page('<div style="text-align:center;padding-top:calc(30px + env(safe-area-inset-top))"><img src="icons/logo.svg" alt="FiscalizaIA" style="height:40px"></div><h1 style="text-align:center;margin-top:28px">Sua contabilidade do MEI ao Simples, sem complicação</h1><p class="mut c">Imposto, notas, Pix e prazos. Um passo de cada vez, em português normal.</p>' +
+    page('<div style="text-align:center;padding-top:calc(30px + env(safe-area-inset-top))"><img src="icons/logo.svg" alt="FiscalizaIA" style="height:40px"></div><h1 style="text-align:center;margin-top:28px">Sua contabilidade do Simples Nacional, sem complicação</h1><p class="mut c">Imposto, notas, Pix e prazos. Um passo de cada vez, em português normal.</p>' +
       '<div class="card lav"><div class="kv"><span>✅</span><b style="text-align:left;flex:1;margin-left:10px">Calcula o seu imposto do mês</b></div><div class="kv"><span>✅</span><b style="text-align:left;flex:1;margin-left:10px">Avisa antes de vencer</b></div><div class="kv"><span>✅</span><b style="text-align:left;flex:1;margin-left:10px">Seus dados seguros na sua conta</b></div></div>' +
       '<div class="gap" style="margin-top:18px"><a class="btn" href="#/entrar?m=novo">Criar minha conta grátis</a><a class="btn out" href="#/entrar">Já tenho conta</a><button class="btn sm out" style="width:100%;border:0;color:var(--mut)" data-act="semConta">Só quero testar, sem conta</button></div><p class="sm mut c" style="margin-top:18px">Ao criar a conta você aceita os <a href="#/termos">Termos</a> e a <a href="#/privacidade">Política de privacidade</a>.</p>', "#/", false);
   };
@@ -661,7 +642,7 @@
   ACT.sairConta = function () { if (!confirm("Sair da conta? Os dados continuam salvos na nuvem, mas este aparelho será limpo.")) return; Nuvem.sair(); F.zerar(); S = F.estado; localStorage.removeItem("fia.semconta"); ir("#/bemvindo"); };
   /* ---- páginas legais ---- */
   function legal(t, corpo) { page(topo("", true) + "<h1>" + t + "</h1>" + corpo + '<p class="sm mut" style="margin-top:20px">Atualizado em dezembro de 2026.</p>', "#/mais", true); }
-  ROTAS.termos = function () { legal("Termos de uso", '<p>O FiscalizaIA é uma ferramenta de apoio para MEI e empresas do Simples Nacional. Ele organiza prazos, calcula valores estimados de imposto e guarda seus registros.</p><h2>O que o app não é</h2><p>O app não substitui um contador e não presta serviço contábil. Os valores de imposto são estimativas calculadas com as regras públicas. A guia oficial emitida pela Receita Federal é sempre a que vale. Você é responsável pelas informações que digita e pelos pagamentos e declarações da sua empresa.</p><h2>Sua conta</h2><p>Você é responsável por guardar sua senha. Pode apagar sua conta e seus dados quando quiser.</p><h2>Notas fiscais</h2><p>Enquanto a emissão pelo app não estiver ligada para a sua empresa, a nota fica como rascunho e precisa ser emitida no portal da prefeitura ou da Receita.</p><h2>Contato</h2><p>suporte@appsmobile.com.br</p>'); };
+  ROTAS.termos = function () { legal("Termos de uso", '<p>O FiscalizaIA é uma ferramenta de apoio para empresas do Simples Nacional. Ele organiza prazos, calcula valores estimados de imposto e guarda seus registros.</p><h2>O que o app não é</h2><p>O app não substitui um contador e não presta serviço contábil. Os valores de imposto são estimativas calculadas com as regras públicas. A guia oficial emitida pela Receita Federal é sempre a que vale. Você é responsável pelas informações que digita e pelos pagamentos e declarações da sua empresa.</p><h2>Sua conta</h2><p>Você é responsável por guardar sua senha. Pode apagar sua conta e seus dados quando quiser.</p><h2>Notas fiscais</h2><p>Enquanto a emissão pelo app não estiver ligada para a sua empresa, a nota fica como rascunho e precisa ser emitida no portal da prefeitura ou da Receita.</p><h2>Contato</h2><p>suporte@appsmobile.com.br</p>'); };
   ROTAS.privacidade = function () { legal("Privacidade e dados (LGPD)", '<p>Guardamos apenas o que você digita: dados da empresa, clientes, fornecedores, notas, lançamentos e funcionários, além do seu e-mail e nome.</p><h2>Para que usamos</h2><p>Só para o app funcionar para você: calcular, lembrar prazos e mostrar seus dados em vários aparelhos. Não vendemos nem compartilhamos seus dados.</p><h2>Onde ficam</h2><p>Em servidores seguros no Brasil (Supabase, região São Paulo), com acesso limitado à sua conta. Para buscar CNPJ, CEP e feriados o app consulta serviços públicos (BrasilAPI). Esses serviços recebem apenas o número consultado.</p><h2>Seus direitos</h2><p>Você pode baixar uma cópia dos seus dados em Minha empresa e pedir a exclusão da conta e de tudo o que foi guardado pelo e-mail suporte@appsmobile.com.br.</p><h2>Dados de terceiros</h2><p>Os dados de clientes e funcionários que você cadastra são de responsabilidade da sua empresa, que é a controladora deles.</p>'); };
 
   /* ---------- início ---------- */

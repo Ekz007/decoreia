@@ -52,13 +52,8 @@ var FIA = (function () {
     return calc(9) == c[9] && calc(10) == c[10];
   }
 
-  /* ---------- impostos: MEI e Simples Nacional ---------- */
+  /* ---------- impostos: Simples Nacional ---------- */
   var SALARIO_MIN = 1621; // 2026
-  function dasMei(atividade) { // atividade: comercio | servico | ambos
-    var inss = Math.round(SALARIO_MIN * 5) / 100; // 5% do salário mínimo
-    var extra = atividade === "servico" ? 5 : atividade === "ambos" ? 6 : 1; // ISS R$5 / ICMS R$1
-    return { total: Math.round((inss + extra) * 100) / 100, inss: inss, imposto: extra, rotulo: atividade === "servico" ? "ISS" : atividade === "ambos" ? "ICMS e ISS" : "ICMS" };
-  }
   var ANEXOS = {
     I: { nome: "Comércio", f: [[180000, 4.0, 0], [360000, 7.3, 5940], [720000, 9.5, 13860], [1800000, 10.7, 22500], [3600000, 14.3, 87300], [4800000, 19.0, 378000]] },
     II: { nome: "Indústria", f: [[180000, 4.5, 0], [360000, 7.8, 5940], [720000, 10.0, 13860], [1800000, 11.2, 22500], [3600000, 14.7, 85500], [4800000, 30.0, 720000]] },
@@ -106,14 +101,13 @@ var FIA = (function () {
   function diasAte(d) { var h = new Date(); h.setHours(0, 0, 0, 0); return Math.round((d - h) / 86400000); }
   function obrigacoes(emp, hoje, feriados) {
     hoje = hoje || new Date();
-    var out = [], y = hoje.getFullYear(), mei = emp && emp.regime === "mei";
+    var out = [], y = hoje.getFullYear();
     // DAS dos próximos 3 meses de competência (mês anterior em diante)
     for (var k = -1; k <= 1; k++) {
       var c = new Date(y, hoje.getMonth() + k, 1);
-      out.push({ id: "das-" + c.getFullYear() + "-" + (c.getMonth() + 1), tipo: "das", titulo: (mei ? "Pagar o DAS-MEI de " : "Pagar o imposto (DAS) de ") + MESES[c.getMonth()], data: vencimentoDas(c.getFullYear(), c.getMonth(), feriados), comp: [c.getFullYear(), c.getMonth()] });
+      out.push({ id: "das-" + c.getFullYear() + "-" + (c.getMonth() + 1), tipo: "das", titulo: "Pagar o imposto (DAS) de " + MESES[c.getMonth()], data: vencimentoDas(c.getFullYear(), c.getMonth(), feriados), comp: [c.getFullYear(), c.getMonth()] });
     }
-    if (mei) out.push({ id: "dasn-" + y, tipo: "anual", titulo: "Declaração anual do MEI (DASN-SIMEI)", data: new Date(y, 4, 31), ajuda: "Declare quanto o MEI faturou no ano passado." });
-    else out.push({ id: "defis-" + y, tipo: "anual", titulo: "Declaração anual do Simples (DEFIS)", data: new Date(y, 2, 31), ajuda: "Informe os dados da empresa do ano passado." });
+    out.push({ id: "defis-" + y, tipo: "anual", titulo: "Declaração anual do Simples (DEFIS)", data: new Date(y, 2, 31), ajuda: "Informe os dados da empresa do ano passado." });
     out.push({ id: "fgts-" + y + "-" + hoje.getMonth(), tipo: "folha", titulo: "FGTS dos funcionários", data: diaUtil(new Date(y, hoje.getMonth(), 20), feriados || []), so: "func" });
     return out.filter(function (o) { return !o.so || (estado.funcionarios && estado.funcionarios.length); })
       .filter(function (o) { return o.data >= new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1); })
@@ -245,13 +239,12 @@ var FIA = (function () {
     for (var i = 1; i <= 12; i++) { var d = new Date(base.getFullYear(), base.getMonth() - i, 1); s += m[d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")] || 0; }
     return s;
   }
-  function limiteMei(ano) { var m = receitasPorMes(), s = 0; Object.keys(m).forEach(function (k) { if (k.slice(0, 4) == ano) s += m[k]; }); return s; }
 
   return { carregar: carregar, salvar: salvar, definir: definir, serializar: serializar, zerar: zerar, uid: uid, get estado() { return estado; },
     brl: brl, soNum: soNum, maskCnpj: maskCnpj, maskCpf: maskCpf, maskDoc: maskDoc, maskFone: maskFone, maskCep: maskCep, maskValor: maskValor, fmtValor: fmtValor, parseValor: parseValor,
-    cnpjValido: cnpjValido, cpfValido: cpfValido, dasMei: dasMei, calcSimples: calcSimples, ANEXOS: ANEXOS, aliqEfetiva: aliqEfetiva, SALARIO_MIN: SALARIO_MIN,
+    cnpjValido: cnpjValido, cpfValido: cpfValido, calcSimples: calcSimples, ANEXOS: ANEXOS, aliqEfetiva: aliqEfetiva, SALARIO_MIN: SALARIO_MIN,
     MESES: MESES, vencimentoDas: vencimentoDas, fmtData: fmtData, diasAte: diasAte, obrigacoes: obrigacoes, diaUtil: diaUtil,
     brcode: brcode, qrSvg: qrSvg, crc16: crc16, lerOfx: lerOfx, lerCsv: lerCsv, lerTextoExtrato: lerTextoExtrato, categoria: categoria,
     buscarCnpj: buscarCnpj, buscarCep: buscarCep, buscarFeriados: buscarFeriados, icsEvento: icsEvento, waLink: waLink,
-    receitasPorMes: receitasPorMes, rbt12: rbt12, limiteMei: limiteMei, semAcento: semAcento };
+    receitasPorMes: receitasPorMes, rbt12: rbt12, semAcento: semAcento };
 })();

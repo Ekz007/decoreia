@@ -1,4 +1,4 @@
-/* FiscalizaIA: aba Geral (painel do mês), Trabalho, Diagnóstico 2027, Planos e migração MEI → Simples. */
+/* FiscalizaIA: aba Geral (painel do mês), Trabalho, Diagnóstico 2027, Planos e . */
 window.FIAGeral = function (X) {
   "use strict";
   var F = X.F, ROTAS = X.ROTAS, ACT = X.ACT, esc = X.esc, page = X.page, topo = X.topo, toast = X.toast, ir = X.ir, rota = X.rota, emp = X.emp;
@@ -27,10 +27,10 @@ window.FIAGeral = function (X) {
   /* ---------- prazo e temporizador ---------- */
   function prazo() {
     var c = compAtual(), fer = X.feriados ? X.feriados() : [], st = S(), id = "das-" + c.getFullYear() + "-" + (c.getMonth() + 1), g = st.guias[id];
-    var venc = F.vencimentoDas(c.getFullYear(), c.getMonth(), fer), pago = !!(g && g.pago), mei = emp().regime === "mei";
+    var venc = F.vencimentoDas(c.getFullYear(), c.getMonth(), fer), pago = !!(g && g.pago);
     if (pago) { var n = new Date(c.getFullYear(), c.getMonth() + 1, 1); venc = F.vencimentoDas(n.getFullYear(), n.getMonth(), fer); }
     var fim = new Date(venc.getFullYear(), venc.getMonth(), venc.getDate(), 23, 59, 59);
-    return { fim: fim, pago: pago, rotulo: pago ? "Próximo imposto (" + F.MESES[(c.getMonth() + 1) % 12] + ")" : (mei ? "DAS-MEI de " : "Imposto (DAS) de ") + F.MESES[c.getMonth()], venc: venc };
+    return { fim: fim, pago: pago, rotulo: pago ? "Próximo imposto (" + F.MESES[(c.getMonth() + 1) % 12] + ")" : "Imposto (DAS) de " + F.MESES[c.getMonth()], venc: venc };
   }
   function textoContagem(p) {
     var ms = p.fim - new Date();
@@ -66,16 +66,9 @@ window.FIAGeral = function (X) {
 
   function limites(e, h) {
     var st = S(), lim = "";
-    if (e.regime === "mei") {
-      var usado = F.limiteMei(h.getFullYear()), pct = Math.min(usado / 81000 * 100, 100);
-      var alerta = usado > 97200 ? '<p class="sm" style="color:var(--bad)"><b>Passou de mais de 20% do limite.</b> Isso pode tirar você do MEI desde janeiro. Fale com um contador agora.</p>' : usado > 81000 ? '<p class="sm" style="color:var(--warn)"><b>Passou do limite de R$ 81 mil.</b> Até 20% a mais dá para pagar a diferença e continuar, mas planeje a mudança para Simples Nacional.</p>' : "";
-      if (st.funcionarios.length > 1) alerta += '<p class="sm" style="color:var(--warn)"><b>O MEI só pode ter 1 funcionário.</b> Com mais de um, a empresa precisa sair do MEI.</p>';
-      lim = '<div class="card"><b>Limite do MEI em ' + h.getFullYear() + '</b><div class="bar"><i class="' + (pct > 90 ? "b" : pct > 70 ? "w" : "") + '" style="width:' + pct + '%"></i></div><div class="sm mut">' + brl(usado) + " de R$ 81.000" + (pct > 90 && usado <= 81000 ? " · Cuidado: perto do limite" : "") + "</div>" + alerta + "</div>";
-    } else {
       var rb = F.rbt12(h) || e.fat12, p2 = Math.min(rb / 4800000 * 100, 100);
       lim = '<div class="card"><b>Limite do Simples Nacional</b><div class="bar"><i class="' + (p2 > 90 ? "b" : p2 > 75 ? "w" : "") + '" style="width:' + p2 + '%"></i></div><div class="sm mut">' + brl(rb) + " dos últimos 12 meses, de R$ 4.800.000" + (rb > 3600000 ? " · Acima de R$ 3,6 mi o ICMS e o ISS saem do DAS" : "") + "</div></div>";
       if (e.hibrido) lim += '<div class="card lav"><b>Simples híbrido</b><p class="sm mut" style="margin:6px 0 0">A partir de 2027 o IBS e a CBS passam a ser pagos por fora do DAS, por semestre. Quando as regras forem finais, o app calcula e avisa você.</p></div>';
-    }
     return lim;
   }
   function avisos(P) {
@@ -88,14 +81,14 @@ window.FIAGeral = function (X) {
     var feitos = todos.filter(function (p) { return p.ok; }).length, pct = Math.round(feitos / todos.length * 100);
     var prox = todos.filter(function (p) { return !p.ok && !p.aviso; })[0], pz = prazo();
     var saud = h.getHours() < 12 ? "Bom dia" : h.getHours() < 18 ? "Boa tarde" : "Boa noite";
-    var tipo = e.regime === "mei" ? "MEI" : e.hibrido ? "Simples híbrido" : "Simples Nacional";
+    var tipo = e.hibrido ? "Simples híbrido" : "Simples Nacional";
     var hero = '<div class="card hero" id="g-hero"><div class="sm mut">' + esc(pz.rotulo) + '</div><div class="cd" id="cd">...</div><div class="sm mut" style="margin-top:2px">' + (pz.pago ? "Tudo em dia com o imposto de " + F.MESES[P.c.getMonth()] + ". " : "") + "Vence em " + F.fmtData(pz.venc) + '</div><div class="bar on-dark"><i style="width:' + pct + '%"></i></div><div class="sm mut">' + feitos + " de " + todos.length + " passos de " + F.MESES[P.c.getMonth()] + " prontos</div>" +
       (prox ? '<a class="btn" style="margin-top:14px" href="' + prox.href + '">' + esc(prox.t) + "</a>" : '<p style="margin:14px 0 0"><b>Tudo em dia. Nada pendente neste mês.</b></p>') + "</div>";
     var status = '<h2 id="g-status">Status de ' + F.MESES[P.c.getMonth()] + '</h2><div class="card pl">' + todos.map(linhaPasso).join("") + "</div>";
     var lock = !(st.assinatura && st.assinatura.ativa);
     var atalhos = '<h2 id="g-atalhos">Atalhos</h2><div class="grade">' + atalho("receipt", "Notas fiscais", st.notas.length + " emitidas", "#/notas") + atalho("wallet", "Financeiro", "Contas, extrato e Pix", "#/financeiro") + atalho("users", "Trabalho", st.funcionarios.length ? st.funcionarios.length + " na folha" : "Folha e funcionários", "#/trabalho") + atalho("sparkles", "Diagnóstico 2027", lock ? "Libere com o plano" : "Reforma e anexos", "#/diagnostico", lock) + "</div>";
     var hist = historico(), histHtml = '<h2 id="g-hist">Histórico</h2><div class="card hist">' + (hist.length ? hist.map(function (x) { return '<div class="hm ' + x.cor + '"><span class="hd">' + ic(x.cor === "ok" ? "circle-check" : "circle-alert", 18) + "</span><b>" + x.nome + '</b><span class="hs">' + x.feitos + " de " + x.total + "</span></div>"; }).join("") : '<p class="sm mut" style="margin:0">O histórico aparece depois do primeiro mês.</p>') + "</div>";
-    var mig = e.regime === "mei" ? '<div class="card lav"><b>Crescendo?</b><p class="sm mut" style="margin:6px 0 12px">O MEI vai até R$ 81 mil por ano. Quando precisar, migre para o Simples Nacional por aqui.</p><a class="btn out" href="#/migrar">Ver como migrar</a></div>' : "";
+    var mig = "";
     var extra = (window.FIA && F.novasDaReceita && F.novasDaReceita()) ? '<div class="card lav"><b>Tem mensagem nova da Receita</b><a class="btn out" style="margin-top:10px" href="#/receita">Abrir</a></div>' : "";
     page(topo(tipo) + "<h1>" + saud + ", " + esc(e.nome) + "!</h1><p class=\"mut\">" + esc(e.razao || "Sua empresa") + "</p>" + hero + extra + status + avisos(P) + limites(e, h) + atalhos + histHtml + mig +
       '<div class="gap" style="margin-top:14px"><button class="btn out" data-act="tour">' + ic("play", 18) + " Ver o tour da plataforma</button></div>", "#/");
@@ -125,19 +118,9 @@ window.FIAGeral = function (X) {
   ROTAS.trabalho = function () {
     var st = S(), e = emp(), n = st.funcionarios.length;
     var item = function (i, t, s, h) { return '<a class="tarefa" href="' + h + '"><span class="e">' + ic(i, 24) + '</span><span class="t"><b>' + t + "</b><span>" + s + "</span></span>" + ic("chevron-right", 20) + "</a>"; };
-    page(topo("Trabalho") + "<h1>Trabalho</h1><p class=\"mut\">Quem trabalha com você e quanto isso custa.</p>" + item("users", "Funcionários", n ? n + " cadastrados" : "Cadastre quem trabalha com você", "#/funcionarios") + item("calendar-check", "Folha do mês", "Holerites, INSS, IRRF e FGTS", "#/folha") + item("user-round", "Pró-labore", "Sua retirada como sócio", "#/prolabore") + (e.regime === "mei" && n > 1 ? '<div class="card lav"><b>Atenção</b><p class="sm mut" style="margin:6px 0 0">O MEI só pode ter 1 funcionário.</p></div>' : ""), "#/trabalho");
+    page(topo("Trabalho") + "<h1>Trabalho</h1><p class=\"mut\">Quem trabalha com você e quanto isso custa.</p>" + item("users", "Funcionários", n ? n + " cadastrados" : "Cadastre quem trabalha com você", "#/funcionarios") + item("calendar-check", "Folha do mês", "Holerites, INSS, IRRF e FGTS", "#/folha") + item("user-round", "Pró-labore", "Sua retirada como sócio", "#/prolabore") + "", "#/trabalho");
   };
 
-  /* ---------- MIGRAR MEI → SIMPLES ---------- */
-  ROTAS.migrar = function () {
-    var e = emp();
-    if (e.regime !== "mei") { ir("#/"); return; }
-    page(topo("Migrar", true) + "<h1>Do MEI para o Simples</h1><div class=\"card\"><b>Quando migrar</b><p class=\"sm mut\" style=\"margin:6px 0 0\">Passou de R$ 81 mil por ano, precisa de mais de 1 funcionário ou quer vender para empresas que pedem crédito de imposto.</p></div><div class=\"card\"><b>O que muda aqui no app</b><p class=\"sm mut\" style=\"margin:6px 0 0\">O imposto passa a ser calculado pela tabela do Simples (anexos), com folha e Fator R. Seu histórico continua.</p></div><div class=\"card lav\"><b>O pedido oficial</b><p class=\"sm mut\" style=\"margin:6px 0 12px\">O desenquadramento do MEI é feito no Portal do Simples Nacional. Depois de pedir, toque no botão abaixo para o app passar a usar as regras do Simples.</p></div><div class=\"gap\"><a class=\"btn out\" target=\"_blank\" rel=\"noopener\" href=\"https://www8.receita.fazenda.gov.br/simplesnacional/\">Abrir o Portal do Simples</a><button class=\"btn\" data-act=\"migrarOk\">Já pedi, usar o Simples no app</button></div>", "#/");
-  };
-  ACT.migrarOk = function () {
-    var e = emp(), anexo = e.atividade === "comercio" ? "I" : e.atividade === "industria" ? "II" : "III_V";
-    S().empresa = Object.assign({}, e, { regime: "simples", hibrido: false, anexo: anexo }); save(); toast("Pronto, agora no Simples Nacional"); ir("#/");
-  };
 
   /* ---------- PLANOS ---------- */
   ROTAS.planos = function () {
@@ -162,16 +145,15 @@ window.FIAGeral = function (X) {
   }
   ROTAS.diagnostico = function () {
     var st = S(), e = emp(), d = dadosDiag(), lock = !(st.assinatura && st.assinatura.ativa);
-    var hoje = e.regime === "mei" ? F.dasMei(e.atividade).total : F.calcSimples(e, d.fatMes, d.rbt, 0).valor;
+    var hoje = F.calcSimples(e, d.fatMes, d.rbt, 0).valor;
     var topoHtml = topo("Diagnóstico", true) + "<h1>Diagnóstico 2027</h1><p class=\"mut\">Como a empresa fica com IBS e CBS.</p>";
     if (lock) {
       page(topoHtml + '<div class="card hero"><div class="sm mut">Seu imposto hoje, estimado</div><div class="num">' + brl(hoje) + '<span class="sm mut"> /mês</span></div></div><div class="card trava"><div class="tl">' + ic("lock", 26) + "</div><b>O resultado completo é do plano</b><ul class=\"lista\"><li>Quanto você paga em 2027 no DAS e no híbrido</li><li>Comparação entre os anexos do Simples</li><li>Efeito dos seus fornecedores no crédito</li><li>Caminho para migrar, se valer a pena</li></ul></div><div class=\"gap\"><a class=\"btn\" href=\"#/planos\">Liberar o diagnóstico</a></div>", "#/");
       return;
     }
-    var h = e.regime === "mei" ? null : Calc.simularHibrido(e, { fatMes: d.fatMes, rbt12: d.rbt, comprasCredito: d.compras, pctB2B: d.b2b, folha12: 0 });
+    var h = Calc.simularHibrido(e, { fatMes: d.fatMes, rbt12: d.rbt, comprasCredito: d.compras, pctB2B: d.b2b, folha12: 0 });
     var corpo = '<div class="card hero"><div class="sm mut">Faturamento médio</div><div class="num">' + brl(d.fatMes) + '<span class="sm mut"> /mês</span></div><div class="sm mut">' + brl(d.rbt) + " em 12 meses · " + d.b2b + "% das vendas para empresas</div></div>";
-    if (e.regime === "mei") corpo += '<div class="card"><b>O MEI não muda em 2027</b><p class="sm mut" style="margin:6px 0 0">Continua o valor fixo do DAS-MEI, hoje ' + brl(hoje) + ". Se passar de R$ 81 mil, veja como migrar.</p></div>";
-    else {
+    {
       corpo += '<div class="card ' + (h.recomendacao === "avaliar" ? "lav" : "") + '"><b>' + (h.recomendacao === "avaliar" ? "Vale avaliar o Simples híbrido" : "Continue no DAS por enquanto") + '</b><div class="kv"><span>Hoje (só DAS)</span><b>' + brl(h.das) + '</b></div><div class="kv"><span>Híbrido (DAS + IBS/CBS por fora)</span><b>' + brl(h.totalHib) + '</b></div><div class="kv"><span>Diferença por mês</span><b class="' + (h.diferenca > 0 ? "neg" : "pos") + '">' + (h.diferenca > 0 ? "+" : "") + brl(h.diferenca) + "</b></div></div>";
       corpo += '<h2>Anexos lado a lado</h2><div class="card">' + anexos(d.rbt, d.fatMes).map(function (a) { var atual = (e.anexo === a.k) || (e.anexo === "III_V" && (a.k === "III" || a.k === "V")); return '<div class="kv"><span>Anexo ' + a.k + " · " + a.nome + (atual ? ' <span class="chip">o seu</span>' : "") + "</span><b>" + brl(a.valor) + "</b></div>"; }).join("") + '<p class="sm mut" style="margin:10px 0 0">Mesmo faturamento em cada tabela. Só vale mudar se a atividade permitir.</p></div>';
     }
