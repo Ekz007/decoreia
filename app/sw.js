@@ -1,6 +1,6 @@
 /* Service worker: o app abre sem internet. APIs externas passam direto. */
-var V = "fia-v9";
-var ARQ = ["./", "index.html", "style.css?v=9", "core.js?v=9", "nuvem.js?v=9", "calc2.js?v=9", "modulos.js?v=9", "receita.js?v=9", "geral.js?v=9", "app.js?v=9", "icons-ui.js?v=9", "vendor/ux/driver.js", "vendor/ux/driver.css", "vendor/ux/confetti.js", "qr.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg", "icons/logo.svg"];
+var V = "fia-v10";
+var ARQ = ["./", "index.html", "style.css?v=10", "core.js?v=10", "nuvem.js?v=10", "calc2.js?v=10", "modulos.js?v=10", "receita.js?v=10", "geral.js?v=10", "app.js?v=10", "icons-ui.js?v=10", "vendor/ux/driver.js", "vendor/ux/driver.css", "vendor/ux/confetti.js", "qr.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg", "icons/logo.svg"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(ARQ); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener("fetch", function (e) {
