@@ -118,11 +118,14 @@ var Nuvem = (function () {
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.erro || "Não consegui falar com a Receita agora. Tente de novo."); e.codigo = j.codigo; e.status = r.status; throw e; } return j; }); });
   }
   /* o servidor já está no ar, mas só liga as telas quando ele diz que a Receita está pronta (chaves do Serpro colocadas) */
-  var receitaPronta = false, nfePronta = false;
-  if (GATEWAY && GATEWAY.indexOf("__") !== 0) { try { fetch(GATEWAY + "/saude").then(function (r) { return r.json(); }).then(function (j) { receitaPronta = !!(j && j.receita); nfePronta = !!(j && j.nfe); }).catch(function () {}); } catch (e) {} }
+  var receitaPronta = false, nfePronta = false, nfseProd = false;
+  if (GATEWAY && GATEWAY.indexOf("__") !== 0) { try { fetch(GATEWAY + "/saude").then(function (r) { return r.json(); }).then(function (j) { receitaPronta = !!(j && j.receita); nfePronta = !!(j && j.nfe); nfseProd = !!(j && j.nfseProducao); }).catch(function () {}); } catch (e) {} }
+  /* emissão automática de NFS-e: só para clientes quando o servidor estiver em produção; em teste só com a chave local de quem está testando */
+  function nfseAtiva() { return !!GATEWAY && GATEWAY.indexOf("__") !== 0 && (nfseProd || (!nfseProd && nfePronta && localStorage.getItem("fia.nfseteste") === "1")); }
+  function nfseTeste() { return !nfseProd; }
   function nfeAtiva() { return !!GATEWAY && GATEWAY.indexOf("__") !== 0 && nfePronta; }
   function receitaAtiva() { return !!GATEWAY && GATEWAY.indexOf("__") !== 0 && receitaPronta; }
   window.addEventListener("online", function () { if (sess && (status === "offline" || status === "erro")) enviar(); });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && sess && Date.now() - ultimo > 60000) baixar().then(function (r) { if (r && r.versao > versao() && !enviando) { FIA.definir(r.estado); setVersao(r.versao); ultimo = Date.now(); setStatus("salvo"); window.dispatchEvent(new Event("fia-sync")); } }).catch(function () {}); });
-  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, receita: receita, receitaAtiva: receitaAtiva, nfeAtiva: nfeAtiva, reenviar: reenviar, sessaoDoLink: sessaoDoLink, atualizarPerfil: atualizarPerfil, trocarSenha: trocarSenha, trocarEmail: trocarEmail, sairTodos: sairTodos, excluirConta: excluirConta, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
+  return { cadastrar: cadastrar, entrar: entrar, sair: sair, recuperar: recuperar, novaSenha: novaSenha, logado: logado, usuario: usuario, agendar: agendar, enviar: enviar, sincronizarInicio: sincronizarInicio, onStatus: onStatus, receita: receita, receitaAtiva: receitaAtiva, nfeAtiva: nfeAtiva, nfseAtiva: nfseAtiva, nfseTeste: nfseTeste, reenviar: reenviar, sessaoDoLink: sessaoDoLink, atualizarPerfil: atualizarPerfil, trocarSenha: trocarSenha, trocarEmail: trocarEmail, sairTodos: sairTodos, excluirConta: excluirConta, enviarAnexo: enviarAnexo, urlAnexo: urlAnexo, certificado: certificado, enviarCertificado: enviarCertificado, revogarCertificado: revogarCertificado, get status() { return status; }, renovar: renovar };
 })();
