@@ -121,6 +121,13 @@ window.FIAGeral = function (X) {
   }
 
   /* ---------- TRABALHO ---------- */
+  ROTAS.nfe = function () {
+    var ok = function (t) { return '<div class="kv" style="border:0;padding:4px 0"><span>' + t + "</span></div>"; };
+    page(topo("NF-e", true) + "<h1>Nota de produto (NF-e e NFC-e)</h1><div class=\"card lav\"><span class=\"chip y\">Em teste</span><p class=\"sm mut\" style=\"margin:8px 0 0\">O FiscalizaIA já monta, valida e assina a NF-e e conversa com a SEFAZ de teste. Falta a primeira nota autorizada com uma empresa real para liberar para você. Enquanto isso, emita no portal da SEFAZ do seu estado.</p></div>" +
+      '<div class="card"><b>O que você vai precisar</b>' + ok("• Inscrição Estadual ativa, credenciada para emitir NF-e") + ok("• Certificado digital A1 da empresa (e-CNPJ)") + ok("• Código NCM e CFOP dos seus produtos") + ok("• Para varejo (NFC-e): o código CSC da sua SEFAZ") + "</div>" +
+      '<div class="card"><b>O que o app faz por você</b>' + ok("• Numeração, chave de acesso e cálculo do total") + ok("• Imposto do Simples (CSOSN) e CFOP certo para dentro e fora do estado") + ok("• Envio, protocolo e guarda do XML") + "</div>" +
+      '<a class="btn out" href="#/notas">Voltar para as notas</a>', "#/notas", true);
+  };
   ROTAS.trabalho = function () {
     var st = S(), e = emp(), n = st.funcionarios.length;
     var item = function (i, t, s, h) { return '<a class="tarefa" href="' + h + '"><span class="e">' + ic(i, 24) + '</span><span class="t"><b>' + t + "</b><span>" + s + "</span></span>" + ic("chevron-right", 20) + "</a>"; };
