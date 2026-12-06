@@ -215,7 +215,7 @@ var FIA = (function () {
       return {
         cnpj: cnpj, razao: d.razao_social || "", fantasia: d.nome_fantasia || "", situacao: d.descricao_situacao_cadastral || "",
         cnae: cnae, cnaeDesc: d.cnae_fiscal_descricao || "", uf: d.uf || "", municipio: d.municipio || "",
-        cep: d.cep || "", logradouro: (d.descricao_tipo_de_logradouro ? d.descricao_tipo_de_logradouro + " " : "") + (d.logradouro || ""), numero: d.numero || "", bairro: d.bairro || "",
+        codMunicipio: String(d.codigo_municipio_ibge || ""), cep: d.cep || "", logradouro: (d.descricao_tipo_de_logradouro ? d.descricao_tipo_de_logradouro + " " : "") + (d.logradouro || ""), numero: d.numero || "", bairro: d.bairro || "",
         simples: !!d.opcao_pelo_simples, mei: !!d.opcao_pelo_mei, fone: d.ddd_telefone_1 || "", email: d.email || "",
         sugestao: /^(45|46|47)/.test(cn2) ? "comercio" : /^(10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33)/.test(cn2) ? "industria" : "servico"
       };

@@ -637,6 +637,7 @@
   FIAMod(CTX);
   FIAReceita(CTX);
   FIAGeral(CTX);
+  FINFe(CTX);
   F.aoSalvar = Nuvem.agendar;
   (function boot() {
     var h = location.hash, hp = new URLSearchParams(h.replace(/^#\/?/, ""));
