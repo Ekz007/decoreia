@@ -111,7 +111,7 @@ var Calc = (function () {
     var d60 = iso(new Date(hoje.getTime() - 60 * 86400000)), sn = entradasSemNota(S, d60); if (sn.length) add("media", sn.length + " entrada(s) no extrato sem nota", "Soma " + F.brl(sn.reduce(function (s, x) { return s + x.valor; }, 0)) + ". Toda venda precisa de nota ou de registro.", "Conferir", "#/contabil?v=sem-nota", "sem-nota");
     var ult = S.lancamentos.filter(function (l) { return l.origem === "extrato"; }).map(function (l) { return l.data; }).sort().pop();
     if (ult && F.diasAte(new Date(ult + "T12:00:00")) < -35) add("baixa", "Extrato desatualizado", "O último extrato guardado vai até " + F.fmtData(new Date(ult + "T12:00:00")) + ".", "Enviar extrato", "#/dinheiro", "extrato-velho");
-    if (cert === "nenhum") add("baixa", "Certificado digital ainda não enviado", "Com ele o app passa a consultar a Receita e emitir notas.", "Enviar", "#/certificado", "cert");
+    if (cert === "nenhum" && !(S.empresa && S.empresa.regime === "mei")) add("baixa", "Certificado digital ainda não enviado", "Com ele o app passa a consultar a Receita e emitir notas.", "Enviar", "#/certificado", "cert");
     else if (cert && cert.dias != null && cert.dias <= 30) add(cert.dias <= 0 ? "alta" : "media", cert.dias <= 0 ? "Certificado digital vencido" : "Certificado vence em " + cert.dias + " dia(s)", "Renove com a certificadora e envie o novo.", "Atualizar", "#/certificado", "cert");
     var ordem = { alta: 0, media: 1, baixa: 2 }; return out.sort(function (a, b) { return ordem[a.g] - ordem[b.g]; });
   }
