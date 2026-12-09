@@ -3,6 +3,8 @@ window.FIAReceita = function (X) {
   "use strict";
   var F = X.F, S = X.S, ROTAS = X.ROTAS, ACT = X.ACT, esc = X.esc, page = X.page, topo = X.topo, wiz = X.wiz, opts = X.opts, toast = X.toast, ir = X.ir, save = X.save, rota = X.rota, emp = X.emp, brl = F.brl, fmtISO = X.fmtISO;
   var $ = function (id) { return document.getElementById(id); };
+  /* o app troca o objeto de estado quando a nuvem sincroniza; sem isto este arquivo gravaria num objeto velho */
+  window.addEventListener("fia-sync", function () { S = F.estado; });
   var cacheEstado = null, cacheNovas = { t: 0, n: 0 };
 
   function semAcesso(titulo) {
@@ -26,7 +28,11 @@ window.FIAReceita = function (X) {
         item("💸", "Gerar a guia do imposto", "Declaração e DAS do Simples", "#/receita-das") +
         item("📨", "Caixa postal da Receita", "Mensagens e avisos", "#/receita-caixa", st.conectado ? true : false) +
         item("🩺", "Situação fiscal", "Relatório oficial da empresa", "#/receita-situacao", st.conectado) +
-        item("🗂️", "Declarações enviadas", "PGDAS-D", "#/receita-declaracoes", st.conectado ? true : false), "#/mais", true);
+        item("🗂️", "Declarações enviadas", "PGDAS-D", "#/receita-declaracoes", st.conectado ? true : false) +
+        item("📅", "DEFIS", "Declaração anual do Simples", "#/receita-defis", st.conectado) +
+        item("🧾", "Parcelamentos", "Parcelas e guias do parcelamento", "#/receita-parcelamentos", st.conectado) +
+        item("✅", "Pagamentos", "Confirmar o que já foi pago", "#/receita-pagamentos", st.conectado) +
+        '<h3 style="margin-top:18px">O que fazer agora</h3><div id="pano"><button class="btn out" data-act="panorama">Ver o que falta no mês</button></div>' , "#/mais", true);
     }).catch(function (e) { erroTela(e, "Receita Federal"); });
   };
 
@@ -48,7 +54,7 @@ window.FIAReceita = function (X) {
       '<p class="sm mut">Se a Receita recusar a nota por falta de autorização, o app avisa e mostra esta tela de novo.</p>', "#/mais", true);
   };
   var PROCURADOR_CNPJ = "62147365000109", PROCURADOR_NOME = "SYNTHOR TECNOLOGIA EM INTELIGENCIA ARTIFICIAL LTDA";
-  function SERVICOS_PADRAO() { return ["Declarações - PGDAS-D e DEFIS", "Caixa Postal - Mensagens", "Situação Fiscal"]; }
+  function SERVICOS_PADRAO() { return ["Declarações - PGDAS-D e DEFIS", "Caixa Postal - Mensagens", "Situação Fiscal", "Parcelamento de Débitos do Simples Nacional", "Pagamentos - Comprovante de Arrecadação"]; }
   function desenharAutorizar(c, ativo) {
     var cnpj = F.maskCnpj(c.cnpjProcurador || PROCURADOR_CNPJ);
     var passo = function (n, t, d) { return '<div class="card"><div class="kv" style="border:0;padding:0"><span style="font-weight:800;color:var(--roxo);font-size:1.4rem;flex:none;width:36px">' + n + '</span><span style="flex:1"><b>' + t + '</b><br><span class="sm mut">' + d + "</span></span></div></div>"; };
@@ -187,6 +193,124 @@ window.FIAReceita = function (X) {
   };
   ACT.abrirRecibo = function () { var r = window.__decl; if (r && r.pdfRecibo) baixarPdf(r.pdfRecibo, "recibo.pdf"); };
   ACT.abrirMulta = function () { var r = window.__decl; if (r && r.pdfDarfMulta) baixarPdf(r.pdfDarfMulta, "guia-multa.pdf"); };
+
+  /* ---------- o que fazer agora (só lê, nunca entrega nada) ---------- */
+  ACT.panorama = function () {
+    var b = $("pano"); if (!b) return;
+    b.innerHTML = '<p class="sm mut">Conferindo na Receita...</p>';
+    Nuvem.receita("/v1/panorama", {}).then(function (r) {
+      var t = r.tarefas || [];
+      b.innerHTML = (t.length ? t.map(function (x) { return '<a class="tarefa" href="' + esc(x.acao) + '"><span class="e">' + (x.prioridade === 1 ? "🔴" : "🟡") + '</span><span class="t"><b>' + esc(x.titulo) + "</b><span>" + esc(x.detalhe || "") + "</span></span>›</a>"; }).join("") : '<div class="card"><b>Nada pendente</b><p class="sm mut" style="margin:6px 0 0">Não achei nada para fazer agora.</p></div>') +
+        (r.falhas && r.falhas.length ? '<p class="sm mut">Não consegui conferir: ' + r.falhas.map(function (f) { return esc(f.item); }).join(", ") + ". Pode faltar autorização na Receita para esses itens.</p>" : "");
+    }).catch(function (e) { b.innerHTML = '<p class="sm" style="color:var(--bad)">' + esc(e.message) + "</p>"; });
+  };
+
+  /* ---------- DEFIS (declaração anual do Simples) ---------- */
+  ROTAS["receita-defis"] = function () {
+    if (semAcesso("DEFIS")) return;
+    page(topo("DEFIS", true) + "<h1>DEFIS</h1><p class=\"mut\">Conferindo na Receita...</p>", "#/receita", true);
+    Nuvem.receita("/v1/defis", {}).then(function (r) {
+      var l = r.itens || [], ano = new Date().getFullYear() - 1, feita = l.some(function (i) { return i.ano === ano; });
+      page(topo("DEFIS", true) + "<h1>DEFIS</h1><p class=\"mut\">A declaração anual do Simples Nacional. O prazo é 31 de março.</p>" +
+        '<div class="card ' + (feita ? "" : "lav") + '"><span class="chip ' + (feita ? "g" : "y") + '">' + (feita ? "Entregue" : "Falta entregar") + "</span><h3 style=\"margin:10px 0 6px\">DEFIS de " + ano + "</h3>" +
+        (feita ? '<p class="sm mut" style="margin:0">Já está na Receita.</p>' : '<p class="sm mut" style="margin:0 0 10px">Você preenche, confere e aprova. Só então o app entrega.</p><a class="btn" href="#/receita-defis-nova?ano=' + ano + '">Preencher a DEFIS</a>') + "</div>" +
+        "<h3>Já entregues</h3>" + (l.length ? '<div class="card lista">' + l.map(function (i) { return '<div class="it"><div><b>' + esc(i.ano) + " · " + esc(i.tipo) + "</b><span class=\"sm mut\">Número " + esc(i.numero) + " · " + esc(i.data) + '</span></div><button class="btn sm out" data-act="defisRecibo" data-arg="' + esc(i.numero) + '">Recibo</button></div>'; }).join("") + "</div>" : '<p class="sm mut">Nenhuma DEFIS encontrada.</p>'), "#/receita", true);
+    }).catch(function (e) { erroTela(e, "DEFIS"); });
+  };
+  ACT.defisRecibo = function (n) { toast("Buscando o recibo..."); Nuvem.receita("/v1/defis/recibo", { numero: n }).then(function (r) { if (r.pdfRecibo) baixarPdf(r.pdfRecibo, "recibo-defis.pdf"); else toast("A Receita não devolveu o recibo."); }).catch(function (e) { toast(e.message); }); };
+  var DEFIS_EST = [["estoqueInicial", "Estoque no começo do ano"], ["estoqueFinal", "Estoque no fim do ano"], ["saldoCaixaInicial", "Dinheiro em caixa e bancos no começo do ano"], ["saldoCaixaFinal", "Dinheiro em caixa e bancos no fim do ano"],
+    ["aquisicoesMercadoInterno", "Compras no Brasil (mercadorias e insumos)"], ["importacoes", "Importações"], ["totalEntradasPorTransferencia", "Entradas por transferência"], ["totalSaidasPorTransferencia", "Saídas por transferência"],
+    ["totalDevolucoesVendas", "Devoluções de vendas"], ["totalEntradas", "Total de entradas (compras com nota)"], ["totalDevolucoesCompras", "Devoluções de compras"], ["totalDespesas", "Total de despesas do ano"]];
+  var DEFIS_GERAL = [["qtdEmpregadoInicial", "Funcionários em 1º de janeiro", "int"], ["qtdEmpregadoFinal", "Funcionários em 31 de dezembro", "int"], ["receitaExportacaoDireta", "Vendas diretas para o exterior (R$)"], ["ganhoCapital", "Ganho de capital (R$)"], ["ganhoRendaVariavel", "Ganho em renda variável (R$)"], ["lucroContabil", "Lucro contábil (R$, se tiver escrituração)"]];
+  function campoNum(id, rot, v, tipo) { return '<label class="lbl" style="display:block;margin:8px 0"><span class="sm">' + esc(rot) + '</span><input class="inp" data-f="' + id + '" inputmode="' + (tipo === "int" ? "numeric" : "decimal") + '" placeholder="0" value="' + esc(v == null ? "" : v) + '"></label>'; }
+  function socioBloco(s, i) {
+    s = s || {};
+    return '<div class="card socio" data-i="' + i + '"><b>Sócio ' + (i + 1) + "</b>" +
+      '<label class="lbl" style="display:block;margin:8px 0"><span class="sm">CPF</span><input class="inp" data-s="cpf" inputmode="numeric" value="' + esc(s.cpf || "") + '"></label>' +
+      [["rendimentosIsentos", "Lucros e dividendos isentos recebidos (R$)"], ["rendimentosTributaveis", "Pró-labore e outros rendimentos tributáveis (R$)"], ["participacaoCapitalSocial", "Participação no capital (%)"], ["irRetidoFonte", "Imposto de renda retido na fonte (R$)"]].map(function (c) {
+        return '<label class="lbl" style="display:block;margin:8px 0"><span class="sm">' + c[1] + '</span><input class="inp" data-s="' + c[0] + '" inputmode="decimal" placeholder="0" value="' + esc(s[c[0]] == null ? "" : s[c[0]]) + '"></label>'; }).join("") + "</div>";
+  }
+  function lerDefis() {
+    var v = function (el) { return el.value.trim(); }, d = { ano: Number($("defAno").value), estabelecimento: {}, socios: [] };
+    [].slice.call(document.querySelectorAll("[data-f]")).forEach(function (el) { var k = el.dataset.f, n = F.parseValor(v(el)); if (k.indexOf("est.") === 0) d.estabelecimento[k.slice(4)] = n; else d[k] = v(el) === "" && k === "lucroContabil" ? "" : n; });
+    [].slice.call(document.querySelectorAll(".socio")).forEach(function (bl) { var s = {}; [].slice.call(bl.querySelectorAll("[data-s]")).forEach(function (el) { s[el.dataset.s] = el.dataset.s === "cpf" ? v(el) : F.parseValor(v(el)); }); d.socios.push(s); });
+    return d;
+  }
+  var DEFIS_RASC = null;
+  ROTAS["receita-defis-nova"] = function (p, q) {
+    if (semAcesso("DEFIS")) return;
+    var ano = Number(q.get("ano")) || new Date().getFullYear() - 1, d = DEFIS_RASC && DEFIS_RASC.ano === ano ? DEFIS_RASC : { ano: ano, estabelecimento: {}, socios: [{ participacaoCapitalSocial: 100 }] };
+    page(topo("DEFIS", true) + "<h1>DEFIS de " + ano + '</h1><p class="mut">Preencha com os números do ano. Se algum não se aplica, deixe em branco. Você confere tudo antes de enviar.</p><input type="hidden" id="defAno" value="' + ano + '">' +
+      '<div class="card"><b>A empresa</b>' + DEFIS_GERAL.map(function (c) { return campoNum(c[0], c[1], d[c[0]], c[2]); }).join("") + "</div>" +
+      '<div id="socios">' + d.socios.map(socioBloco).join("") + '</div><button class="btn out" data-act="defisSocio">Adicionar sócio</button>' +
+      '<div class="card" style="margin-top:14px"><b>Valores do ano da empresa</b>' + DEFIS_EST.map(function (c) { return campoNum("est." + c[0], c[1], d.estabelecimento[c[0]]); }).join("") + "</div>" +
+      '<div class="gap" style="margin-top:14px"><button class="btn" data-act="defisConferir">Conferir antes de enviar</button></div><p class="sm mut">Nada vai para a Receita nesta etapa.</p>', "#/receita-defis", true);
+  };
+  ACT.defisSocio = function () { DEFIS_RASC = lerDefis(); DEFIS_RASC.socios.push({}); rota(); };
+  ACT.defisConferir = function () {
+    var d = lerDefis(); DEFIS_RASC = d;
+    page(topo("DEFIS", true) + '<div class="parabens"><div class="e">🧮</div><h1>Conferindo...</h1><p class="mut">Nada é enviado ainda.</p></div>', "#/receita-defis", true);
+    Nuvem.receita("/v1/defis/declarar", d).then(function (r) {
+      var m = r.resumo || {};
+      page(topo("DEFIS", true) + "<h1>Confira antes de enviar</h1>" +
+        '<div class="card"><div class="kv"><span>Ano</span><b>' + esc(m.ano) + '</b></div><div class="kv"><span>Sócios</span><b>' + esc(m.socios) + '</b></div><div class="kv"><span>Funcionários (início e fim)</span><b>' + esc(m.empregadosInicio) + " e " + esc(m.empregadosFim) + '</b></div><div class="kv"><span>Despesas do ano</span><b>' + brl(m.totalDespesas || 0) + '</b></div><div class="kv"><span>Compras com nota</span><b>' + brl(m.totalEntradas || 0) + "</b></div></div>" +
+        ((r.avisos || []).length ? '<div class="card" style="border-color:var(--bad)"><b>Atenção</b>' + r.avisos.map(function (a) { return '<p class="sm" style="margin:6px 0 0">' + esc(a) + "</p>"; }).join("") + "</div>" : "") +
+        '<div class="card lav"><b>Depois de entregue não dá para desfazer</b><p class="sm mut" style="margin:6px 0 0">Só entregue se os números estão certos. A DEFIS fica registrada na Receita em nome da empresa.</p></div>' +
+        '<div class="gap"><a class="btn out" href="#/receita-defis-nova?ano=' + d.ano + '">Voltar e corrigir</a>' + ((r.avisos || []).length ? "" : '<button class="btn" data-act="defisEntregar">Aprovar e entregar</button>') + "</div>", "#/receita-defis", true);
+    }).catch(function (e) { erroTela(e, "DEFIS"); });
+  };
+  ACT.defisEntregar = function () {
+    if (!DEFIS_RASC || !confirm("Entregar a DEFIS de " + DEFIS_RASC.ano + " à Receita agora? Não dá para desfazer.")) return;
+    page(topo("DEFIS", true) + '<div class="parabens"><div class="e">📤</div><h1>Entregando...</h1><p class="mut">Não feche o app. Pode levar até 30 segundos.</p></div>', "#/receita-defis", true);
+    var corpo = Object.assign({}, DEFIS_RASC, { transmitir: true, aprovado: true });
+    Nuvem.receita("/v1/defis/declarar", corpo).then(function (r) {
+      window.__defis = r; S.feitos["defis-" + DEFIS_RASC.ano] = Date.now(); save(); DEFIS_RASC = null;
+      page(topo("DEFIS", true) + '<div class="parabens"><div class="e">✅</div><h1>DEFIS entregue</h1><p class="mut">Número ' + esc(r.idDeclaracao || "") + '</p></div><div class="gap">' + (r.pdfRecibo ? '<button class="btn" data-act="abrirRecDefis">Baixar o recibo</button>' : "") + '<a class="btn out" href="#/receita">Voltar</a></div>', "#/receita", true);
+    }).catch(function (e) { if (e.codigo === "ja_declarada") { toast(e.message); ir("#/receita-defis"); } else erroTela(e, "DEFIS"); });
+  };
+  ACT.abrirRecDefis = function () { var r = window.__defis; if (r && r.pdfRecibo) baixarPdf(r.pdfRecibo, "recibo-defis.pdf"); };
+
+  /* ---------- parcelamento do Simples ---------- */
+  ROTAS["receita-parcelamentos"] = function () {
+    if (semAcesso("Parcelamentos")) return;
+    page(topo("Parcelamentos", true) + "<h1>Parcelamentos</h1><p class=\"mut\">Buscando na Receita...</p>", "#/receita", true);
+    Nuvem.receita("/v1/parcelamentos", {}).then(function (r) {
+      var l = r.itens || [], ativos = l.filter(function (i) { return i.emAndamento; });
+      page(topo("Parcelamentos", true) + "<h1>Parcelamentos do Simples</h1>" + (l.length ? '<div class="card lista">' + l.map(function (i) { return '<a class="it" style="text-decoration:none;color:inherit" href="#/receita-parcela/' + encodeURIComponent(i.numero) + '"><div><b>Parcelamento ' + esc(i.numero) + '</b><span class="sm mut">' + esc(i.situacao) + " · pedido em " + esc(i.data) + '</span></div><span class="chip ' + (i.emAndamento ? "y" : "g") + '">' + (i.emAndamento ? "Em andamento" : "Encerrado") + "</span></a>"; }).join("") + "</div>" : '<div class="card"><b>Nenhum parcelamento</b><p class="sm mut" style="margin:6px 0 0">A empresa não tem parcelamento do Simples Nacional.</p></div>') +
+        (ativos.length ? '<p class="sm mut">Toque no parcelamento em andamento para gerar a guia da parcela.</p>' : ""), "#/receita", true);
+    }).catch(function (e) { erroTela(e, "Parcelamentos"); });
+  };
+  ROTAS["receita-parcela"] = function (p) {
+    if (semAcesso("Parcelamento")) return;
+    var n = decodeURIComponent(p[0]);
+    page(topo("Parcelamento", true) + "<h1>Parcelamento " + esc(n) + '</h1><p class="mut">Buscando...</p>', "#/receita-parcelamentos", true);
+    Nuvem.receita("/v1/parcelamentos/detalhe", { numero: n }).then(function (r) {
+      var mes = function (x) { x = String(x); return x.length === 6 ? x.slice(4) + "/" + x.slice(0, 4) : x; };
+      page(topo("Parcelamento", true) + "<h1>Parcelamento " + esc(r.numero) + '</h1><div class="card"><div class="kv"><span>Situação</span><b>' + esc(r.situacao) + '</b></div><div class="kv"><span>Valor consolidado</span><b>' + brl(r.valorTotal || 0) + '</b></div><div class="kv"><span>Parcelas</span><b>' + esc(r.parcelas) + '</b></div><div class="kv"><span>Parcela básica</span><b>' + brl(r.valorParcela || 0) + "</b></div></div>" +
+        "<h3>Para pagar</h3>" + ((r.emitiveis || []).length ? '<div class="card lista">' + r.emitiveis.map(function (x) { return '<div class="it"><div><b>' + mes(x.parcela) + '</b><span class="sm mut">' + brl(x.valor) + '</span></div><button class="btn sm" data-act="guiaParcela" data-arg="' + esc(x.parcela) + '">Gerar guia</button></div>'; }).join("") + "</div>" : '<p class="sm mut">Nenhuma parcela para emitir agora.</p>') +
+        "<h3>Já pagas</h3>" + ((r.pagas || []).length ? '<div class="card lista">' + r.pagas.map(function (x) { return '<div class="it"><div><b>' + mes(x.parcela) + '</b><span class="sm mut">Pago em ' + esc((x.pagaEm || "").split("-").reverse().join("/")) + "</span></div><b>" + brl(x.valor) + "</b></div>"; }).join("") + "</div>" : '<p class="sm mut">Nenhuma parcela paga ainda.</p>'), "#/receita-parcelamentos", true);
+    }).catch(function (e) { erroTela(e, "Parcelamento"); });
+  };
+  ACT.guiaParcela = function (parcela) { toast("Gerando a guia..."); Nuvem.receita("/v1/parcelamentos/guia", { parcela: parcela }).then(function (r) { if (r.pdf) baixarPdf(r.pdf, r.nome || "guia-parcelamento.pdf"); else toast("A Receita não devolveu o PDF."); }).catch(function (e) { toast(e.message); }); };
+
+  /* ---------- pagamentos (conferir o DAS pago) ---------- */
+  ROTAS["receita-pagamentos"] = function () {
+    if (semAcesso("Pagamentos")) return;
+    var h = new Date(), de = new Date(h.getFullYear(), h.getMonth() - 2, 1), iso = function (x) { return x.toISOString().slice(0, 10); };
+    page(topo("Pagamentos", true) + "<h1>Pagamentos</h1><p class=\"mut\">Buscando na Receita...</p>", "#/receita", true);
+    Nuvem.receita("/v1/pagamentos", { de: iso(de), ate: iso(h) }).then(function (r) {
+      var l = r.itens || [], marcadas = 0;
+      Object.keys(S.guias || {}).forEach(function (id) {
+        var g = S.guias[id], m = /^das-(\d{4})-(\d+)$/.exec(id); if (!m || !g || g.pago || !g.gerada) return;
+        var per = m[1] + String(m[2]).padStart(2, "0"), ach = l.filter(function (p) { return p.periodo === per && (!g.valor || Math.abs(p.valor - g.valor) < 0.02); })[0];
+        if (ach) { S.guias[id] = Object.assign({}, g, { pago: true, quando: Date.now(), confirmadoReceita: ach.documento }); S.feitos[id] = true; marcadas++; }
+      });
+      if (marcadas) save();
+      page(topo("Pagamentos", true) + "<h1>Pagamentos confirmados</h1><p class=\"mut\">Guias pagas nos últimos 3 meses, segundo a Receita.</p>" + (marcadas ? '<div class="card lav"><span class="chip g">Atualizado</span><p class="sm" style="margin:8px 0 0">' + marcadas + (marcadas > 1 ? " guias foram marcadas como pagas" : " guia foi marcada como paga") + " porque a Receita confirmou o pagamento.</p></div>" : "") +
+        (l.length ? '<div class="card lista">' + l.map(function (p) { return '<div class="it"><div><b>' + esc(p.tipo || "Guia") + (p.periodo ? " · " + esc(p.periodo.slice(4) + "/" + p.periodo.slice(0, 4)) : "") + '</b><span class="sm mut">Pago em ' + esc((p.data || "").split("-").reverse().join("/")) + " · " + brl(p.valor) + '</span></div><button class="btn sm out" data-act="comprovante" data-arg="' + esc(p.documento) + '">Comprovante</button></div>'; }).join("") + "</div>" : '<div class="card"><b>Nenhum pagamento encontrado</b><p class="sm mut" style="margin:6px 0 0">A Receita pode levar até 2 dias para mostrar um pagamento.</p></div>'), "#/receita", true);
+    }).catch(function (e) { erroTela(e, "Pagamentos"); });
+  };
+  ACT.comprovante = function (doc) { toast("Buscando o comprovante..."); Nuvem.receita("/v1/pagamentos/comprovante", { documento: doc }).then(function (r) { if (r.pdf) baixarPdf(r.pdf, r.nome || "comprovante.pdf"); else toast("A Receita não devolveu o comprovante."); }).catch(function (e) { toast(e.message); }); };
 
   /* aviso na tela inicial quando chega mensagem nova (confere no máximo a cada 15 minutos) */
   F.novasDaReceita = function () { return cacheNovas.n; };
